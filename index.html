@@ -845,6 +845,7 @@ html,body{background:var(--ground)!important}
 .score-measure-box.selected{cursor:move}
 /* a drag on a handle, a dot or the selected box must never turn into a page scroll on touch screens (it ended the drag part-way: "it blocked me") */
 .score-bar-handle,.score-start-handle,.score-edge-handle,.score-beat-mark.draggable,.score-measure-box.selected,.score-stage.edit-resize .score-measure-box,.score-stage.edit-join .score-measure-box{touch-action:none!important}
+.score-beat-mark.tappable{pointer-events:auto;cursor:pointer;z-index:5}
 .score-beat-mark.draggable{pointer-events:auto;cursor:grab;width:13px;height:13px;border-width:2px;z-index:5}
 .score-beat-mark.draggable.accent{width:16px;height:16px}
 .score-beat-mark.manual{box-shadow:0 0 0 2px rgba(43,95,138,.9)}
@@ -1233,7 +1234,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
   <div class="mobile-device-note">iPhone/iPad: use the on-screen <strong>BEAT</strong> and <strong>ACCENT</strong> buttons. Audio and PDFs open through the native Files picker.</div><header class="recorder-header"><div class="eyebrow" id="recorderEyebrow">Create · From Scratch</div><h1 id="recorderTitle">Build your timing.</h1><p id="recorderDescription">Press Start, then tap exactly how you want the music to move.</p></header>
 
   <section class="panel tap-along-panel media-workflow-section">
-    <div class="section-head"><div><h2>Tap Along to Audio</h2><p>Import a recording, press Play &amp; Tap, then tap the beat while the piece plays. Every tap is saved at the recording’s exact playback position.</p></div><span class="tap-along-badge idle" id="tapAlongBadge"><i></i><span>Audio not loaded</span></span></div>
+    <div class="section-head"><div><h2>Tap Along to Audio</h2><p>Add a recording, press Play &amp; Tap, and tap the beat.</p></div><span class="tap-along-badge idle" id="tapAlongBadge"><i></i><span>Audio not loaded</span></span></div>
     <div class="tap-along-layout">
       <label class="audio-drop tap-along-drop" id="tapAlongDrop">
         <input id="tapAlongFile" type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.flac,.ogg,.opus,.aif,.aiff,.aifc">
@@ -1261,27 +1262,28 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
 
   <section class="panel score-follow-panel media-workflow-section">
     <div class="section-head">
-      <div><h2>Score Follow · Learn With the PDF</h2><p>Add the sheet-music PDF and TempoTapp builds a click track for the piece, then practice with a moving marker that follows the clicks and turns pages automatically.</p></div>
+      <div><h2>Score Follow · Learn With the PDF</h2><p>Click track from your PDF, with a marker that follows the music.</p></div>
       <span class="tap-along-badge idle" id="scorePdfBadge"><i></i><span>No score loaded</span></span>
     </div>
     <div class="score-follow-grid">
       <label class="audio-drop score-pdf-drop" id="scorePdfDrop">
         <input id="scorePdfFile" type="file" accept="application/pdf,.pdf">
-        <span class="audio-drop-icon">PDF</span><strong id="scorePdfDropTitle">Add the sheet music</strong><span>Choose the PDF of the same piece. TempoTapp renders it locally in your browser.</span>
+        <span class="audio-drop-icon">PDF</span><strong id="scorePdfDropTitle">Add the sheet music</strong><span>Choose the PDF.</span>
       </label>
       <div class="score-follow-copy">
         <div class="score-file-name" id="scorePdfFileInfo">No PDF loaded.</div>
-        <div class="score-help"><strong>How it works:</strong> add the PDF and TempoTapp counts the measures, reads the tempo marking when the PDF has one, and builds a click track for the whole piece. Check the tempo and time signature below. Already tapped a click track along with a recording? Adding the PDF lays your beats onto the score instead.</div>
+        <div class="score-help">Add the PDF and TempoTapp builds the click track. Check the tempo and time signature below.</div>
         <div class="score-auto-card">
           <div class="score-auto-row">
             <label>Score layout<select id="scoreLayoutMode"><option value="auto" selected>Auto detect</option><option value="piano">Piano / grand staff</option><option value="single">Single staff</option></select></label>
             <button class="hero-primary compact-primary" id="scoreAnalyzeButton">Analyze Score</button>
           </div>
           <!-- v1.9.1: taller boxes for very high / very low notes, never into the next line -->
-          <div class="score-auto-row"><label class="score-follow"><input type="checkbox" id="scoreExpandBoxes"> Expand boxes to catch very high and very low notes</label><span class="score-analysis-status">Each line's boxes grow up and down as far as they can without touching the line above or below.</span></div>
+          <div class="score-auto-row"><label class="score-follow">Beat dots&nbsp;<select id="scoreDotMode" class="compact-select" style="width:auto"><option value="notes">Line up with the notes</option><option value="even">Always evenly spaced</option></select></label><span class="score-analysis-status">To change one measure: Fix measures → Even / on notes.</span></div>
+          <div class="score-auto-row"><label class="score-follow"><input type="checkbox" id="scoreExpandBoxes"> Expand boxes to catch very high and very low notes</label><span class="score-analysis-status"></span></div>
           <div class="score-analysis-progress" aria-hidden="true"><span id="scoreAnalysisProgressBar"></span></div>
-          <div class="score-analysis-status" id="scoreAnalysisStatus">Add a PDF and TempoTapp will analyze the score automatically. A few seconds is normal.</div>
-          <div class="score-auto-note">If the score is unusual or a barline is missed, use <strong>Fix / Add Marker</strong> below to correct that spot; the rest of the automatic mapping stays intact.</div>
+          <div class="score-analysis-status" id="scoreAnalysisStatus">Add a PDF to begin.</div>
+          <div class="score-auto-note">Missed barline? Use <strong>Fix measures</strong> below.</div>
         </div>
         <div class="score-click-card" id="scoreClickCard">
           <div class="score-click-head"><strong>Click track from this score</strong><span id="scoreClickSource">Add a PDF and the click track is built automatically.</span></div>
@@ -1296,7 +1298,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
           <div class="score-auto-row"><label class="score-follow"><input type="checkbox" id="scoreSmoothCursorMain"> Smooth cursor while playing (glides between beats instead of jumping)</label></div>
           <!-- v1.9.1: edit the built click track — a tempo from a given measure, and holds (a beat held longer) -->
           <div class="score-tempo-edits" id="scoreTempoEdits">
-            <div class="score-tempo-edits-head"><strong>Tempo changes &amp; holds</strong><span class="score-analysis-status">Set a BPM from any measure on, and hold a beat longer (a fermata or a stretched note). Apply rebuilds the click track from the score with these edits.</span></div>
+            <div class="score-tempo-edits-head"><strong>Tempo changes &amp; holds</strong><span class="score-analysis-status">Change the tempo from a measure, or hold a beat longer.</span></div>
             <div class="score-tempo-edit-list" id="scoreTempoEditList"></div>
             <div class="score-auto-row score-tempo-add">
               <label>From measure<input id="scoreTempoEditMeasure" type="number" inputmode="numeric" min="1" step="1" placeholder="5"></label>
@@ -1312,8 +1314,8 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
             </div>
           </div>
           <!-- v1.9.1: tap your own timing over a passage (ritardando, accelerando, fermata) -->
-          <div class="score-auto-row score-retime-row"><label>Tap your own timing from measure<input id="scoreRetimeMeasure" type="number" inputmode="numeric" min="1" step="1" value="1"></label><button class="hero-primary compact-primary" id="scoreRetimeButton">Tap from here</button><span class="score-analysis-status">3, 2, 1 — then tap every beat yourself at the speed you want; the score moves one marked beat per tap (no metronome). Press End when the passage is done; the rest of the piece follows your last beat.</span></div>
-          <div class="score-auto-row"><button class="secondary compact-primary" id="scoreClickPlayButton" disabled>▶ Play Click Track</button><button class="secondary compact-primary" id="scoreClickStopButton" disabled>■ Stop</button><span class="score-analysis-status" id="scoreClickPlayStatus"></span></div>
+          <div class="score-auto-row score-retime-row"><label>Tap your own timing from measure<input id="scoreRetimeMeasure" type="number" inputmode="numeric" min="1" step="1" value="1"></label><button class="hero-primary compact-primary" id="scoreRetimeButton">Tap from here</button><span class="score-analysis-status">Count-in, then tap each beat. Press End when done.</span></div>
+          <div class="score-auto-row"><button class="secondary compact-primary" id="scoreClickPlayButton" disabled>▶ Play Click Track</button><button class="secondary compact-primary" id="scoreClickStopButton" disabled>■ Stop</button><button class="secondary compact-primary" id="scoreSkipBackMain" type="button" title="Back 5 seconds">« 5s</button><button class="secondary compact-primary" id="scoreSkipFwdMain" type="button" title="Forward 5 seconds">5s »</button><input id="scoreGoMeasureMain" type="number" inputmode="numeric" min="1" step="1" placeholder="Go to measure" title="Type a measure number and press Enter" style="width:130px"><span class="score-analysis-status" id="scoreClickPlayStatus"></span></div>
         </div>
       </div>
     </div>
@@ -1335,6 +1337,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
           <!-- v1.9.1 advisor review: boxes that miss part of a measure, and piano lines read as two measures -->
           <button class="secondary compact-primary" data-score-edit="resize" type="button">Adjust box</button>
           <button class="secondary compact-primary" data-score-edit="join" type="button">Join lines</button>
+          <button class="secondary compact-primary" data-score-edit="dots" type="button" title="Switch one measure between evenly spaced beat dots and dots that line up with the notes">Even / on notes</button>
           <button class="secondary compact-primary" id="scoreEditUndo" type="button" disabled>Undo</button>
         </div>
         <div class="score-toolbar-group score-view-tools">
@@ -1352,7 +1355,9 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
       <!-- v1.9.1 PRACTICE MODE: the finished click track and the score, nothing else. Shown with body.practice-mode. -->
       <div class="score-practice-bar hidden" id="scorePracticeBar" role="group" aria-label="Practice">
         <button class="hero-primary" id="scorePracticePlay" type="button">▶ Play</button>
-        <label>From measure<input id="scorePracticeFrom" type="number" inputmode="numeric" min="1" step="1" value="1"></label>
+        <button class="secondary" id="scoreSkipBack" type="button" title="Back 5 seconds">« 5s</button>
+        <button class="secondary" id="scoreSkipFwd" type="button" title="Forward 5 seconds">5s »</button>
+        <label>Measure<input id="scorePracticeFrom" type="number" inputmode="numeric" min="1" step="1" value="1" title="Type a measure number and press Enter to jump there"></label>
         <label>Speed <span id="scorePracticeRateLabel">100%</span><input id="scorePracticeRate" type="range" min="40" max="120" step="5" value="100"></label>
         <label class="score-follow"><input type="checkbox" id="scoreSmoothCursor"> Smooth cursor</label>
         <label class="score-follow"><input type="checkbox" id="scorePracticeCountIn" checked> Count-in</label>
@@ -1383,7 +1388,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
         <div class="score-page-label" id="scoreAnchorCount">0 anchors</div>
       </div>
       <div class="score-practice">
-        <div class="section-head"><div><h3>Practice With the Score</h3><p>Plays the imported recording with your click track and moves the score marker using your PDF anchors.</p></div></div>
+        <div class="section-head"><div><h3>Practice With the Score</h3><p>Play the recording with your clicks and the moving marker.</p></div></div>
         <div class="score-practice-controls">
           <button class="hero-primary compact-primary" id="scorePracticeStart">▶ Practice</button>
           <button class="secondary compact-primary" id="scorePracticePause">Ⅱ Pause</button>
@@ -1444,21 +1449,21 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
   </section>
 
   <section class="panel music-map-panel">
-    <div class="section-head"><div><h2>Measures & Subdivisions</h2><p>Build the musical structure around your taps. Meter changes group the primary beats into measures; subdivisions add extra click sounds without changing the timing anchors.</p></div><div class="duration-pill measure-status" id="measureCountPill">0 measures</div></div>
+    <div class="section-head"><div><h2>Measures & Subdivisions</h2><p>Set time signatures and add extra clicks.</p></div><div class="duration-pill measure-status" id="measureCountPill">0 measures</div></div>
     <div class="music-map-grid">
       <div class="music-map-card">
-        <h3>Time-signature map</h3><p>Start with the opening signature, then add changes at the measure where they begin.</p>
+        <h3>Time-signature map</h3><p></p>
         <div class="music-map-form"><label>Starts in<select id="trackStartMeter"><option>2/2</option><option>2/4</option><option>3/4</option><option selected>4/4</option><option>5/4</option><option>5/8</option><option>6/8</option><option>7/8</option><option>9/8</option><option>12/8</option></select></label><label>Change at measure<input id="trackMeterMeasure" type="number" min="2" step="1" value="2"></label><label>New signature<select id="trackMeterValue"><option>2/2</option><option>2/4</option><option>3/4</option><option>4/4</option><option>5/4</option><option>5/8</option><option selected>6/8</option><option>7/8</option><option>9/8</option><option>12/8</option></select></label><button class="secondary" id="addTrackMeterButton">+ Add change</button></div>
         <div class="music-map-list" id="trackMeterMapList"></div>
       </div>
       <div class="music-map-card">
-        <h3>Subdivision regions</h3><p>Add extra clicks only where you need them. For example, measures 9–16 can have triplets while the rest stays on the main beat.</p>
+        <h3>Subdivision regions</h3><p>Extra clicks between the beats, where you want them.</p>
         <div class="music-map-form"><label>From measure<input id="trackSubStart" type="number" min="1" step="1" value="1"></label><label>Through measure<input id="trackSubEnd" type="number" min="1" step="1" value="4"></label><label>Subdivision<select id="trackSubType"><option value="2">2 per beat · eighths</option><option value="3" selected>3 per beat · triplets / compound</option><option value="4">4 per beat · sixteenths</option></select></label><button class="secondary" id="addTrackSubdivisionButton">+ Add region</button></div>
         <div class="music-map-list" id="trackSubdivisionMapList"></div>
       </div>
     </div>
     <div class="music-map-summary" id="trackMeasureSummary">Each tap is a primary beat. Measure labels will appear once you record.</div>
-    <div class="map-note"><strong>Warp stays musical:</strong> subdivisions are click sounds, not new warp anchors. The primary beats still control the timing, so adding triplets does not accidentally over-warp the recording.</div>
+    <div class="map-note hidden"></div>
   </section>
 
   <section class="panel editor">
@@ -1466,7 +1471,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
     <div class="drag-edit-block">
       <div class="drag-edit-head"><div><div class="drag-edit-title">Drag clicks to adjust timing</div><span class="drag-edit-sub">Grab any pink click and move it left or right.</span></div><div class="drag-edit-readout" id="dragEditReadout">—</div></div>
       <div class="drag-editor-scroll" id="dragEditorScroll"><div class="drag-editor disabled" id="dragEditor"><div class="drag-editor-baseline"></div><div id="dragEditorTicks"></div><div id="dragEditorMarkers"></div><div class="drag-editor-playhead hidden" id="dragEditorPlayhead"></div><div class="drag-editor-empty" id="dragEditorEmpty">Finish a click track to edit its clicks.</div></div></div>
-      <div class="drag-editor-help"><strong>Tip:</strong> drag slowly for precise timing. Clicks stay in order and cannot cross each other. You can drag while <em>Listen: Recording + Clicks</em> plays; the clicks you hear update right away.</div><div class="tt-countdown floating hidden" id="recCountdown" aria-live="assertive"></div>
+      <div class="drag-editor-help">Drag a click to retime it.</div><div class="tt-countdown floating hidden" id="recCountdown" aria-live="assertive"></div>
     </div>
     <div class="cut-row"><div><label class="field-label" for="cutStart">Start beat</label><div class="number-wrap"><input id="cutStart" type="number" min="1" step="1" value="1"><span>beat</span></div></div><div><label class="field-label" for="cutEnd">End beat</label><div class="number-wrap"><input id="cutEnd" type="number" min="1" step="1" value="2"><span>beat</span></div></div><button class="secondary remove-btn" id="cutButton" disabled>Remove Beats</button><button class="secondary" id="undoEditButton" disabled>Undo Edit</button></div>
     <div class="microcopy">Example: remove beats 9 through 16. Everything after those beats shifts earlier automatically.</div>
@@ -3174,7 +3179,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
     document.body.classList.toggle('create-mode-media',createMode==='media');
     document.body.classList.toggle('create-mode-review',createMode==='review');
     const config=createMode==='scratch'
-      ?{pill:'From scratch',title:'From Scratch',desc:'Tap every beat yourself, or tick Metronome guide to have the metronome lay them down and take over only where the music bends.',eyebrow:'Create · From Scratch',heading:'Build your timing.',copy:'Press Start, then tap exactly how you want the music to move. Tick Metronome guide and the metronome at the Target BPM records the beats for you; tap only where the music slows down or speeds up.'}
+      ?{pill:'From scratch',title:'From Scratch',desc:'Tap every beat yourself, or tick Metronome guide to have the metronome lay them down and take over only where the music bends.',eyebrow:'Create · From Scratch',heading:'Build your timing.',copy:'Press Start and tap the beat. Turn on Metronome guide to tap only where the tempo changes.'}
       :createMode==='media'
         ?{pill:'With audio',title:'With Audio',desc:'Build the click track alongside a real recording.',eyebrow:'Create · With Audio',heading:'Build it with the piece.',copy:'Play the recording and tap BEAT or ACCENT as it goes.'}
         :createMode==='sheet'
@@ -3909,7 +3914,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
     scoreDetectedRawBoxes=D.measures.map(m=>{const r=pages[m.page-1].res,W=r.W,H=r.H,sp=m.sp;return{page:m.page,x0:m.x0/W,x1:m.x1/W,cx0:Math.max(m.x0,Math.min(m.cx0,m.x1-sp))/W,y0:Math.max(0,m.top-sp*1.45)/H,y1:Math.min(H,m.bottom+sp*1.25)/H,y:Math.max(0,m.top-sp*1.45)/H+SCORE_DOT_OFF,system:m.system+1000*m.page,measure:m.measure,confidence:1,src:'exact',
       meter:m.meter||undefined,meterAlt:m.meterAlt?m.meterAlt.join('+'):undefined,printed:Number.isFinite(m.printed)?m.printed:undefined,title:m.title||undefined,restart:!!m.restart,
       ev:(m.events||[]).map(e=>({kind:e.kind,frac:+e.frac.toFixed(3),...(e.kind==='set'?{qpm:+e.qpm.toFixed(2),bpm:e.bpm,unit:e.unit}:{}),...(e.molto?{molto:true}:{}),...(e.poco?{poco:true}:{})})),
-      cols:(m.cols||[]).map(c=>+(c/W).toFixed(4))}});
+      cols:(m.cols||[]).map(c=>+(c/W).toFixed(4)),rh:(m.rh||[]).map(st=>st.map(e=>[e[0],+(e[1]/W).toFixed(4)]))}});
     scoreEditHistory=[];if($('scoreEditUndo'))$('scoreEditUndo').disabled=true;ensureScoreContFlags();renumberScoreBoxes();
     const rep=D.report,checked=rep.pairs,bad=rep.mismatches||[];scoreSectionIdx=-1;
     // a saved click track for one section (reopened, PDF added again): find that section from its saved boxes
@@ -4005,11 +4010,47 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
   function scoreSnapToNotes(box,x,meta,beats,parts){const cols=box.cols;if(!Array.isArray(cols)||!cols.length||parts.length>1)return x;const L=Number.isFinite(box.cx0)&&box.cx0>box.x0?box.cx0:box.x0,w=(box.x1-L)/Math.max(1,beats);
     const pos=k=>L+w*(k-1),snap=k=>{const t=pos(k);let best=null;for(const c of cols){const d=Math.abs(c-t);if(d<=w*.42&&(best===null||d<Math.abs(best-t)))best=c}return best};
     const k=meta.beat,me=snap(k);if(me===null)return x;const prev=k>1?(snap(k-1)??pos(k-1)):-1,next=k<beats?(snap(k+1)??pos(k+1)):2;return me>prev&&me<next?me-0.0015:x}
+  // v1.10 beat-dot placement. Two ways, chosen for the whole score ("Beat dots") and overridable per measure
+  // (Fix measures -> "Even / on notes"):
+  //   'notes' - a beat that has a note or rest starting on it sits on that note; the beats in between (inside a long
+  //             note) are spaced evenly between the notes on either side, the barline closing the last gap. A whole
+  //             note therefore gets four evenly spaced dots starting at the note.
+  //   'even'  - every beat of the measure is the same distance apart, whatever is printed.
+  // Before 1.10 each beat was placed on an even grid and nudged onto a note only when one was close, so a measure
+  // could mix both and look uneven.
+  function scoreDotMode(){try{return localStorage.getItem('tt-score-dot-mode')==='even'?'even':'notes'}catch{return 'notes'}}
+  function scoreDotsDraggable(){return(scoreEditMode==='off'||scoreEditMode==='resize')&&!scoreMappingActive&&!document.body.classList.contains('practice-mode')}
+  function scoreBoxDotMode(box){return box&&(box.dots==='even'||box.dots==='notes')?box.dots:scoreDotMode()}
+  // Where each beat of the measure sits. The rhythm read from the PDF (box.rh: per staff, [quarters, x] for every note
+  // and rest) is used only when a staff's lengths add up to exactly one measure of the current time signature; then
+  // every beat is placed at its true position: on the note that starts on it, or the right share of the way through a
+  // longer note. If no staff adds up (scanned page, unusual notation, tuplets, pickup bar, edited barlines) the beats
+  // are evenly spaced, never guessed.
+  function scoreRhythmAnchors(box,meter){
+    const mm=/^(\d+)\/(\d+)$/.exec(String(meter||'')),ML=mm?Number(mm[1])*4/Number(mm[2]):0;if(!ML||!Array.isArray(box.rh))return null;
+    const at=new Map();let good=0;
+    for(const st of box.rh){if(!Array.isArray(st)||!st.length)continue;if(st.length===1&&st[0][0]===-1)continue;if(st.some(e=>!(e[0]>0)))continue;
+      const tot=st.reduce((a,e)=>a+e[0],0);if(Math.abs(tot-ML)>.011)continue;good++;let t=0;for(const e of st){const k=Math.round(t/ML*9600);if(!at.has(k)||e[1]<at.get(k))at.set(k,e[1]);t+=e[0]}}
+    if(!good||!at.has(0))return null;const A=[...at.entries()].map(([k,x])=>[k/9600,x]).sort((p,q)=>p[0]-q[0]);
+    for(let i=1;i<A.length;i++)if(A[i][1]<=A[i-1][1])return null; // staves disagree about the order of things: do not trust it
+    return A}
+  function scoreBeatXs(box,beats,meter){
+    const x0=Number.isFinite(box.cx0)&&box.cx0>box.x0&&box.cx0<box.x1?box.cx0:box.x0,x1=box.x1,pad=Math.min(.004,(x1-x0)*.06);
+    const evenFrom=a=>{const p=Math.min(.004,(x1-a)*.06);return Array.from({length:beats},(_,i)=>Math.min(x1-p,a+p+(x1-a-p)*Math.max(0,Math.min(.97,i/beats))))};
+    if(scoreBoxDotMode(box)==='even')return evenFrom(x0);
+    const A=scoreRhythmAnchors(box,meter);
+    if(!A){const cols=(Array.isArray(box.cols)?box.cols:[]).filter(c=>Number.isFinite(c)&&c>box.x0&&c<x1);
+      // one symbol in the middle of the bar is a whole-bar rest: spread the beats over the whole measure
+      return evenFrom(cols.length===1&&(cols[0]-box.x0)/Math.max(1e-6,x1-box.x0)>.3?box.x0:x0)}
+    if(A[A.length-1][1]>=x1)return evenFrom(x0);A.push([1,x1]);const xs=[];
+    for(let k=0;k<beats;k++){const f=k/beats;let i=0;while(i<A.length-2&&A[i+1][0]<=f+1e-6)i++;const a=A[i],b=A[i+1];
+      let x=Math.abs(a[0]-f)<1e-4?a[1]-.0015:a[1]+(b[1]-a[1])*(f-a[0])/Math.max(1e-9,b[0]-a[0]);x=Math.min(x1-pad,x);if(xs.length&&x<=xs[xs.length-1])x=xs[xs.length-1]+1e-4;xs.push(x)}
+    return xs}
   function scorePointForBeat(index){
     const anchors=[...(track.scoreAnchors||[])].sort((a,b)=>a.beatIndex-b.beatIndex),exactManual=anchors.find(a=>Number(a.beatIndex)===index&&a.source!=='auto');if(exactManual){const mm=trackBeatMeta(index),home=(track.scoreMeasureBoxes||[]).find(b=>Number(b.measure)===Number(mm.measure)&&Number(b.page)===Number(exactManual.page));
       // v1.9.1: a hand-placed dot is stored as a fraction of its measure's box (fx), so it rides along when the box is resized, moved or expanded
       return home?{...exactManual,x:Number.isFinite(exactManual.fx)?home.x0+exactManual.fx*(home.x1-home.x0):exactManual.x,y:scoreDotY(home)}:exactManual}
-    const meta=trackBeatMeta(index),parts=(track.scoreMeasureBoxes||[]).filter(b=>Number(b.measure)===Number(meta.measure));if(parts.length){const beats=Math.max(1,meta.beatsPerMeasure||1);let f=(meta.beat-1)/beats;const L=b=>Number.isFinite(b.cx0)&&b.cx0>b.x0&&b.cx0<b.x1?b.cx0:b.x0,tot=parts.reduce((a,b)=>a+(b.x1-L(b)),0)||1;let box=parts[0];for(const b of parts){const share=(b.x1-L(b))/tot;if(f<share||b===parts.at(-1)){box=b;f=f/Math.max(share,1e-6);break}f-=share}const x0=L(box),pad=Math.min(.004,(box.x1-x0)*.06);let x=Math.min(box.x1-pad,x0+pad+(box.x1-x0-pad)*Math.max(0,Math.min(.97,f)));x=scoreSnapToNotes(box,x,meta,beats,parts);return{page:box.page,x,y:box.y,beatIndex:index,auto:true}}
+    const meta=trackBeatMeta(index),parts=(track.scoreMeasureBoxes||[]).filter(b=>Number(b.measure)===Number(meta.measure));if(parts.length){const beats=Math.max(1,meta.beatsPerMeasure||1);let f=(meta.beat-1)/beats;const L=b=>Number.isFinite(b.cx0)&&b.cx0>b.x0&&b.cx0<b.x1?b.cx0:b.x0,tot=parts.reduce((a,b)=>a+(b.x1-L(b)),0)||1;let box=parts[0];for(const b of parts){const share=(b.x1-L(b))/tot;if(f<share||b===parts.at(-1)){box=b;f=f/Math.max(share,1e-6);break}f-=share}const x0=L(box),pad=Math.min(.004,(box.x1-x0)*.06);let x=Math.min(box.x1-pad,x0+pad+(box.x1-x0-pad)*Math.max(0,Math.min(.97,f)));if(parts.length===1){const xs=scoreBeatXs(box,beats,meta.meter);if(Number.isFinite(xs[meta.beat-1]))x=xs[meta.beat-1]}return{page:box.page,x,y:box.y,beatIndex:index,auto:true}}
     const exact=anchors.find(a=>Number(a.beatIndex)===index);if(exact)return exact;if(!anchors.length)return null;
     let prev=null,next=null;for(const a of anchors){if(a.beatIndex<index)prev=a;else if(a.beatIndex>index){next=a;break}}
     if(prev&&next&&prev.page===next.page){const f=(index-prev.beatIndex)/Math.max(1,next.beatIndex-prev.beatIndex);return{page:prev.page,x:prev.x+(next.x-prev.x)*f,y:prev.y+(next.y-prev.y)*f,beatIndex:index,interpolated:true}}
@@ -4044,7 +4085,8 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
   function undoScoreEdit(){const h=scoreEditHistory.pop();if(!h)return;scoreDetectedRawBoxes=h.boxes;scoreDetectedMeters=h.meters;scoreDetectedTotal=h.total;if(h.anchors)track.scoreAnchors=h.anchors;$('scoreEditUndo').disabled=!scoreEditHistory.length;applyScoreEdits('Undone')}
   function setScoreEditMode(m){scoreEditMode=scoreEditMode===m?'off':m;if(scoreEditMode!=='off'&&scoreMappingActive)endScoreMapping();document.querySelectorAll('[data-score-edit]').forEach(b=>b.classList.toggle('on',b.dataset.scoreEdit===scoreEditMode));$('scoreStage')?.classList.toggle('edit-remove',scoreEditMode==='remove');$('scoreStage')?.classList.toggle('edit-join',scoreEditMode==='join');$('scoreStage')?.classList.toggle('edit-resize',scoreEditMode==='resize');if(scoreEditMode!=='resize')scoreSelectedBoxId=null;
     const hint=$('scoreEditHint');if(hint){hint.classList.toggle('hidden',scoreEditMode==='off');hint.textContent=scoreEditMode==='move'?'Drag a red barline left or right to where the real barline is. Drag a green ▼ to where beat 1 of that measure starts.':scoreEditMode==='add'?'Click inside a measure exactly where a missed barline is. A new measure is created and every later measure renumbers.':scoreEditMode==='remove'?'Click a red barline that isn’t a real barline. The two measures merge and every later measure renumbers.':
-      scoreEditMode==='resize'?'Tap a measure to select it. Drag any blue edge (left, right, top, bottom) so the box covers the whole measure, or drag inside the selected box to move it. Drag the top or bottom edge over the box above or below and the two become one measure. Drag a beat dot sideways to exactly where that beat is played — dots always sit on the top edge of their box and ride along when the box moves.':
+      scoreEditMode==='resize'?'Drag an edge to resize, drag inside to move, drag a dot to move a beat.':
+      scoreEditMode==='dots'?'Click a measure to switch its dots: evenly spaced or on the notes.':
       scoreEditMode==='join'?'Click any measure on a line that was split from the line under it (piano: right hand and left hand read as separate measures). The two lines join into one system.':''}
     ensureScoreContFlags();renderScoreOverlay()}
   // v1.9.1 — the beat dots always sit on the top edge of their box (a fixed offset below it), so a dot placed by
@@ -4065,8 +4107,11 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
   function scoreBoxById(id){return scoreDetectedRawBoxes.find(b=>String(b.id)===String(id))}
   function scoreNextInSystem(b){const L=scoreBoxesSorted(),i=L.indexOf(b),n=L[i+1];return n&&n.page===b.page&&n.system===b.system?n:null}
   function scoreEditPointerDown(e){if(scoreEditMode!=='off'&&scoreDetectedRawBoxes.length)normalizeScoreDotLines();
+    // v1.10: a beat dot can be dragged straight away, no Fix-measures tool needed (Fix / Add Marker is only for adding)
+    if(scoreDotsDraggable()){const mk0=e.target.closest('.score-beat-mark.draggable');if(mk0){e.preventDefault();e.stopPropagation();scoreEditSnapshot();scoreEditDrag={kind:'beat',idx:Number(mk0.dataset.beatIndex),pid:e.pointerId,moved:false};return}}
     if(scoreEditMode==='off'||!scoreDetectedRawBoxes.length)return;let h=e.target.closest('.score-bar-handle,.score-start-handle,.score-edge-handle,.score-measure-box.addable');
     if(scoreEditMode==='join'){const f=scoreStageFrac(e),hit=scoreDetectedRawBoxes.find(b=>b.page===scorePdfPage&&f.x>=b.x0&&f.x<=b.x1&&f.y>=b.y0&&f.y<=b.y1);if(!hit)return;e.preventDefault();e.stopPropagation();joinSystemBelow(hit);return}
+    if(scoreEditMode==='dots'){const f=scoreStageFrac(e),hit=scoreDetectedRawBoxes.find(b=>b.page===scorePdfPage&&f.x>=b.x0&&f.x<=b.x1&&f.y>=b.y0&&f.y<=b.y1);if(!hit)return;e.preventDefault();e.stopPropagation();scoreEditSnapshot();const to=scoreBoxDotMode(hit)==='even'?'notes':'even';for(const b of scoreDetectedRawBoxes)if(b.measure===hit.measure)b.dots=to;applyScoreEdits(`M${hit.measure}: beat dots ${to==='even'?'evenly spaced':'lined up with the notes'}`);return}
     if(scoreEditMode==='resize'){const mk=e.target.closest('.score-beat-mark.draggable');if(mk){e.preventDefault();e.stopPropagation();scoreEditSnapshot();scoreEditDrag={kind:'beat',idx:Number(mk.dataset.beatIndex),pid:e.pointerId,moved:false};return}}
     if(scoreEditMode==='resize'&&!h){const f=scoreStageFrac(e),hit=scoreDetectedRawBoxes.filter(b=>b.page===scorePdfPage&&f.x>=b.x0&&f.x<=b.x1&&f.y>=b.y0&&f.y<=b.y1).sort((a,b)=>(a.x1-a.x0)*(a.y1-a.y0)-(b.x1-b.x0)*(b.y1-b.y0))[0];if(!hit)return;e.preventDefault();e.stopPropagation();
       if(scoreBoxKey(hit)===String(scoreSelectedBoxId)){scoreEditSnapshot();scoreEditDrag={b:hit,kind:'move',pid:e.pointerId,moved:false,fx:f.x,fy:f.y,x0:hit.x0,x1:hit.x1,y0:hit.y0,y1:hit.y1,cx0:hit.cx0,y:hit.y};return} // drag the selected box as a whole
@@ -4076,10 +4121,10 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
     if(scoreEditMode==='add'){const f=scoreStageFrac(e),hit=scoreDetectedRawBoxes.find(b=>b.page===scorePdfPage&&f.x>b.x0&&f.x<b.x1&&f.y>=b.y0-0.01&&f.y<=b.y1+0.01);h=hit?{classList:{contains:c=>c==='score-measure-box'},dataset:{boxKey:scoreBoxKey(hit)}}:null}
     if(!h)return;const b=scoreBoxById(h.dataset.boxKey);if(!b)return;e.preventDefault();e.stopPropagation();
     if(scoreEditMode==='remove'&&h.classList.contains('score-bar-handle')){scoreEditSnapshot();const n=scoreNextInSystem(b);
-      if(n){b.ev=[...(b.ev||[]),...(n.ev||[]).map(e=>({...e,frac:Math.min(.999,.5+e.frac/2)}))];b.cols=[...(b.cols||[]),...(n.cols||[])];b.x1=n.x1;scoreDetectedRawBoxes=scoreDetectedRawBoxes.filter(x=>x!==n);if(!n.cont)shiftScoreMeters(b.measure,-1)}
+      if(n){b.ev=[...(b.ev||[]),...(n.ev||[]).map(e=>({...e,frac:Math.min(.999,.5+e.frac/2)}))];b.cols=[...(b.cols||[]),...(n.cols||[])];b.rh=undefined;b.x1=n.x1;scoreDetectedRawBoxes=scoreDetectedRawBoxes.filter(x=>x!==n);if(!n.cont)shiftScoreMeters(b.measure,-1)}
       else{const L=scoreBoxesSorted(),nx=L[L.indexOf(b)+1];if(!nx)return;if(!nx.cont){nx.cont=true;shiftScoreMeters(b.measure,-1)}}
       applyScoreEdits(`Barline after M${b.measure} removed`);return}
-    if(scoreEditMode==='add'&&h.classList.contains('score-measure-box')){const {x}=scoreStageFrac(e);if(x<=b.x0+0.004||x>=b.x1-0.004)return;scoreEditSnapshot();const c={...b,id:++scoreBoxSeq,x0:x,cx0:x,cont:false,meter:undefined,meterAlt:undefined,printed:undefined,title:undefined,restart:false,ev:(b.ev||[]).filter(e=>e.frac>=(x-(b.cx0||b.x0))/Math.max(1e-6,b.x1-(b.cx0||b.x0))).map(e=>({...e,frac:0})),cols:(b.cols||[]).filter(v=>v>x)};b.ev=(b.ev||[]).filter(e=>!c.ev.length||e.frac<(x-(b.cx0||b.x0))/Math.max(1e-6,b.x1-(b.cx0||b.x0)));b.cols=(b.cols||[]).filter(v=>v<x);b.x1=x;if(Number.isFinite(b.cx0)&&b.cx0>=x)b.cx0=b.x0;scoreDetectedRawBoxes.push(c);shiftScoreMeters(b.measure,+1);applyScoreEdits(`Barline added in M${b.measure}`);return}
+    if(scoreEditMode==='add'&&h.classList.contains('score-measure-box')){const {x}=scoreStageFrac(e);if(x<=b.x0+0.004||x>=b.x1-0.004)return;scoreEditSnapshot();b.rh=undefined;const c={...b,id:++scoreBoxSeq,x0:x,cx0:x,cont:false,meter:undefined,meterAlt:undefined,printed:undefined,title:undefined,restart:false,ev:(b.ev||[]).filter(e=>e.frac>=(x-(b.cx0||b.x0))/Math.max(1e-6,b.x1-(b.cx0||b.x0))).map(e=>({...e,frac:0})),cols:(b.cols||[]).filter(v=>v>x)};b.ev=(b.ev||[]).filter(e=>!c.ev.length||e.frac<(x-(b.cx0||b.x0))/Math.max(1e-6,b.x1-(b.cx0||b.x0)));b.cols=(b.cols||[]).filter(v=>v<x);b.x1=x;if(Number.isFinite(b.cx0)&&b.cx0>=x)b.cx0=b.x0;scoreDetectedRawBoxes.push(c);shiftScoreMeters(b.measure,+1);applyScoreEdits(`Barline added in M${b.measure}`);return}
     if(scoreEditMode==='move'){scoreEditSnapshot();scoreEditDrag={b,kind:h.classList.contains('score-start-handle')?'start':'bar',next:h.classList.contains('score-bar-handle')?scoreNextInSystem(b):null,pid:e.pointerId,moved:false};try{h.setPointerCapture(e.pointerId)}catch{}}
   }
   function scoreEditPointerMove(e){const d=scoreEditDrag;if(!d)return;const {x,y}=scoreStageFrac(e);d.moved=true;
@@ -4100,7 +4145,19 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
     if(d.kind==='start'){d.b.cx0=Math.max(d.b.x0,Math.min(d.b.x1-0.006,x))}
     else{/* v1.9.1: a barline may be pushed anywhere between its own measure's left edge and the next barline — the detected first-note position no longer blocks it (it is clamped into the box instead) */const lo=d.b.x0+0.006,hi=d.next?d.next.x1-0.006:1;const nx=Math.max(lo,Math.min(hi,x));d.b.x1=nx;if(Number.isFinite(d.b.cx0)&&d.b.cx0>nx-0.004)d.b.cx0=Math.max(d.b.x0,nx-0.004);if(d.next){d.next.x0=nx;if(!Number.isFinite(d.next.cx0)||d.next.cx0<nx)d.next.cx0=nx}}
     for(const cb of track.scoreMeasureBoxes||[]){const src=scoreBoxById(cb.id);if(src){cb.x0=src.x0;cb.x1=src.x1;cb.cx0=src.cx0}}renderScoreOverlay()}
-  function scoreEditPointerUp(){const d=scoreEditDrag;if(!d)return;scoreEditDrag=null;if(!d.moved){scoreEditHistory.pop();$('scoreEditUndo').disabled=!scoreEditHistory.length;return}
+  // v1.10: click a measure and its adjust handles appear (no "Adjust box" button first); click empty paper to put them away.
+  // Uses the click event so that scrolling the page with a finger over the score never selects a box.
+  let scoreLastDragEnd=0;
+  function scoreStageClick(e){
+    if(performance.now()-scoreLastDragEnd<350)return;
+    {const mk=e.target.closest&&e.target.closest('.score-beat-mark.tappable');if(mk&&!scoreMappingActive&&scoreEditMode==='off'){const i=Number(mk.dataset.beatIndex);if(Number.isFinite(track.taps[i]))scoreSeekPlay(track.taps[i]);return}}
+    if(!scoreDetectedRawBoxes.length||scoreMappingActive||document.body.classList.contains('practice-mode'))return;
+    if(scoreEditMode!=='off'&&scoreEditMode!=='resize')return;
+    if(e.target.closest&&e.target.closest('.score-beat-mark,.score-anchor,.score-bar-handle,.score-start-handle,.score-edge-handle'))return;
+    const f=scoreStageFrac(e),hit=scoreDetectedRawBoxes.filter(b=>b.page===scorePdfPage&&f.x>=b.x0&&f.x<=b.x1&&f.y>=b.y0&&f.y<=b.y1).sort((a,b)=>(a.x1-a.x0)*(a.y1-a.y0)-(b.x1-b.x0)*(b.y1-b.y0))[0];
+    if(scoreEditMode==='off'){if(!hit)return;setScoreEditMode('resize');scoreSelectedBoxId=scoreBoxKey(hit);renderScoreOverlay();return}
+    if(!hit)setScoreEditMode('resize')}
+  function scoreEditPointerUp(){const d=scoreEditDrag;if(!d)return;scoreEditDrag=null;if(d.moved)scoreLastDragEnd=performance.now();if(!d.moved){scoreEditHistory.pop();$('scoreEditUndo').disabled=!scoreEditHistory.length;if(d.kind==='beat'&&scoreEditMode==='off'&&Number.isFinite(track.taps[d.idx])){scoreLastDragEnd=performance.now();scoreSeekPlay(track.taps[d.idx])}return}
     if(d.kind==='beat'){const m=trackBeatMeta(d.idx);applyScoreEdits(`Beat ${m.beat} of M${scoreMeasureLabel(m.measure)} placed by hand`);return}
     if(d.kind==='move'||d.kind==='left'||d.kind==='right'){applyScoreEdits(`Box of M${d.b.measure} ${d.kind==='move'?'moved':'adjusted'}`);return}
     if(d.kind==='top'||d.kind==='bottom'){if(d.target){mergeBoxes(d.b,d.target);applyScoreEdits(`Two boxes joined into M${d.b.measure}`);return}applyScoreEdits(`Box of M${d.b.measure} adjusted`);return}
@@ -4112,7 +4169,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
     keep.x0=Math.min(keep.x0,gone.x0);keep.x1=Math.max(keep.x1,gone.x1);keep.y0=Math.min(keep.y0,gone.y0);keep.y1=Math.max(keep.y1,gone.y1);
     if(!Number.isFinite(keep.cx0)||keep.cx0<keep.x0)keep.cx0=keep.x0;if(keep.y<keep.y0||keep.y>keep.y1)keep.y=keep.y0;
     keep.meter=keep.meter||gone.meter;keep.title=keep.title||gone.title;keep.restart=keep.restart||gone.restart;if(!Number.isFinite(keep.printed)&&Number.isFinite(gone.printed))keep.printed=gone.printed;
-    keep.ev=[...(keep.ev||[]),...(gone.ev||[])].sort((a,b)=>a.frac-b.frac);keep.cols=[...new Set([...(keep.cols||[]),...(gone.cols||[])])].sort((a,b)=>a-b);
+    keep.ev=[...(keep.ev||[]),...(gone.ev||[])].sort((a,b)=>a.frac-b.frac);keep.cols=[...new Set([...(keep.cols||[]),...(gone.cols||[])])].sort((a,b)=>a-b);keep.rh=[...(keep.rh||[]),...(gone.rh||[])];
     scoreDetectedRawBoxes=scoreDetectedRawBoxes.filter(b=>b!==gone);
     // the other boxes of the removed system move into the kept one's system so the line stays one row
     const sysGone=gone.system;for(const b of scoreDetectedRawBoxes)if(b.page===gone.page&&b.system===sysGone)b.system=keep.system}
@@ -4130,11 +4187,11 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
     const ov=$('scoreOverlay');if(!ov)return;ov.innerHTML='';const activeMeta=Number.isInteger(activeBeat)?trackBeatMeta(activeBeat):null;
     for(const b of (track.scoreMeasureBoxes||[]).filter(x=>Number(x.page)===scorePdfPage)){
       const box=document.createElement('span');box.className=`score-measure-box${activeMeta&&Number(b.measure)===activeMeta.measure?' active':''}${scoreEditMode==='add'?' addable':''}`;box.dataset.boxKey=scoreBoxKey(b);box.style.left=`${b.x0*100}%`;box.style.top=`${b.y0*100}%`;box.style.width=`${Math.max(.2,(b.x1-b.x0)*100)}%`;box.style.height=`${Math.max(.2,(b.y1-b.y0)*100)}%`;const lab=document.createElement('span');lab.className='score-measure-label';lab.textContent=`M${scoreMeasureLabel(b.measure)}`;box.appendChild(lab);ov.appendChild(box);
-      const meter=trackMeterAtMeasure(Number(b.measure)),beats=scoreBeatsPerMeasure(meter);for(let beat=1;beat<=beats;beat++){const idx=trackIndexForMeasureBeat(Number(b.measure),beat);if(idx<0)continue;const pt=scorePointForBeat(idx);if(!pt||Number(pt.page)!==scorePdfPage)continue;const manual=!pt.auto&&!pt.interpolated;if(!manual&&(Math.abs(pt.y-b.y)>0.002||pt.x<b.x0-1e-6||pt.x>b.x1+1e-6))continue;const mark=document.createElement('span'),accent=beatAccent(idx);mark.className=`score-beat-mark${accent?' accent':''}${manual?' manual':''}${scoreEditMode==='resize'?' draggable':''}`;mark.style.left=`${pt.x*100}%`;mark.style.top=`${(manual?pt.y:b.y)*100}%`;mark.dataset.beatIndex=String(idx);mark.title=`M${scoreMeasureLabel(b.measure)}.${beat}${scoreEditMode==='resize'?' · drag to where this beat is played':''}`;ov.appendChild(mark)}
+      const meter=trackMeterAtMeasure(Number(b.measure)),beats=scoreBeatsPerMeasure(meter);for(let beat=1;beat<=beats;beat++){const idx=trackIndexForMeasureBeat(Number(b.measure),beat);if(idx<0)continue;const pt=scorePointForBeat(idx);if(!pt||Number(pt.page)!==scorePdfPage)continue;const manual=!pt.auto&&!pt.interpolated;if(!manual&&(Math.abs(pt.y-b.y)>0.002||pt.x<b.x0-1e-6||pt.x>b.x1+1e-6))continue;const mark=document.createElement('span'),accent=beatAccent(idx);mark.className=`score-beat-mark${accent?' accent':''}${manual?' manual':''}${scoreDotsDraggable()?' draggable':''}${!scoreDotsDraggable()&&scoreEditMode==='off'&&!scoreMappingActive?' tappable':''}`;mark.style.left=`${pt.x*100}%`;mark.style.top=`${(manual?pt.y:b.y)*100}%`;mark.dataset.beatIndex=String(idx);mark.title=`M${scoreMeasureLabel(b.measure)}.${beat}${scoreDotsDraggable()?' · tap to play from here, drag to move':' · tap to play from here'}`;ov.appendChild(mark)}
       if(scoreEditMode==='resize'&&scoreBoxKey(b)===String(scoreSelectedBoxId)){box.classList.add('selected');const stageH=$('scoreStage').getBoundingClientRect().height||600,boxPx=(b.y1-b.y0)*stageH,hh=Math.max(8,Math.min(matchMedia('(pointer:coarse)').matches?28:14,boxPx*.36));/* handles never taller than a third of the box, so a short box's top and bottom handles stay apart on a fitted phone page */
         for(const edge of ['left','right']){const eh=document.createElement('span');eh.className='score-edge-handle side';eh.dataset.edge=edge;eh.dataset.boxKey=scoreBoxKey(b);eh.style.top=`${b.y0*100}%`;eh.style.height=`${Math.max(.2,(b.y1-b.y0)*100)}%`;eh.style.left=`${(edge==='left'?b.x0:b.x1)*100}%`;eh.title=edge==='left'?`Drag the left edge of M${b.measure}`:`Drag the right edge of M${b.measure}`;ov.appendChild(eh)}
         for(const edge of ['top','bottom']){const eh=document.createElement('span');eh.className='score-edge-handle';eh.dataset.edge=edge;eh.dataset.boxKey=scoreBoxKey(b);eh.style.height=`${hh}px`;const stageW=$('scoreStage').getBoundingClientRect().width||800,inset=Math.min((b.x1-b.x0)*0.3,16/stageW);eh.style.left=`${(b.x0+inset)*100}%`;eh.style.width=`${Math.max(.2,(b.x1-b.x0-2*inset)*100)}%`;eh.style.top=`${(edge==='top'?b.y0:b.y1)*100}%`;eh.title=edge==='top'?`Drag the top of M${b.measure}`:`Drag the bottom of M${b.measure} · over the box below to join them`;ov.appendChild(eh)}}
-      if(scoreEditMode!=='off'&&scoreEditMode!=='join'&&scoreEditMode!=='resize'){const right=document.createElement('span');right.className='score-bar-handle';right.style.left=`${b.x1*100}%`;right.style.top=`${b.y0*100}%`;right.style.height=`${(b.y1-b.y0)*100}%`;right.dataset.boxKey=scoreBoxKey(b);right.title=scoreEditMode==='remove'?`Remove the barline after M${b.measure}`:`Drag to move the barline after M${b.measure}`;ov.appendChild(right);
+      if(scoreEditMode!=='off'&&scoreEditMode!=='join'&&scoreEditMode!=='resize'&&scoreEditMode!=='dots'){const right=document.createElement('span');right.className='score-bar-handle';right.style.left=`${b.x1*100}%`;right.style.top=`${b.y0*100}%`;right.style.height=`${(b.y1-b.y0)*100}%`;right.dataset.boxKey=scoreBoxKey(b);right.title=scoreEditMode==='remove'?`Remove the barline after M${b.measure}`:`Drag to move the barline after M${b.measure}`;ov.appendChild(right);
         if(scoreEditMode==='move'){const st=document.createElement('span');st.className='score-start-handle';const cx=Number.isFinite(b.cx0)?b.cx0:b.x0;st.style.left=`${cx*100}%`;st.style.top=`${b.y*100}%`;st.dataset.boxKey=scoreBoxKey(b);st.title=`Drag to set where beat 1 of M${b.measure} sits`;ov.appendChild(st)}}
     }
     for(const a of (track.scoreAnchors||[]).filter(x=>Number(x.page)===scorePdfPage&&x.source!=='auto')){
@@ -4174,6 +4231,12 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
   // PRACTICE MODE screen: full-screen score + the practice bar; editing tools hidden
   function enterPracticeMode(){if(!scorePdfDoc||!track.taps.length){setScoreAnalysisStatus('Make the click track from the score first.','warn',100);return}if(scoreEditMode!=='off')setScoreEditMode(scoreEditMode);document.body.classList.add('practice-mode');$('scorePracticeBar')?.classList.remove('hidden');if(!scoreFullscreen)toggleScoreFullscreen(true);else syncScoreViewUi();if($('scorePracticeInfo'))$('scorePracticeInfo').textContent='Press Play. The score follows the click track.';renderScoreOverlay();syncScoreClickPlayUi()}
   function exitPracticeMode(){if(scorePracticeActive)stopScorePractice(true);document.body.classList.remove('practice-mode');$('scorePracticeBar')?.classList.add('hidden');$('scoreCursor')?.classList.add('hidden');if(scoreFullscreen)toggleScoreFullscreen(false);syncScoreClickPlayUi()}
+  // v1.10 transport: start (or restart) the click track with the moving dot from any moment of the piece
+  async function scoreSeekPlay(ms){if(!track.taps.length||recording)return;const was=scorePracticeActive||playing;if(scorePracticeActive)stopScorePractice(true);if(playing)stopReplay(true);
+    scorePracticeClock={start:0,offset:Math.max(0,Math.min(Math.max(0,track.durationMs-50),Number(ms)||0))};await unlockAudioForMobile().catch(()=>{});
+    if(scorePdfDoc&&(track.scoreMeasureBoxes||[]).length){if(was)await startScorePracticeNoCountIn();else await startScorePractice()}else replay();syncScoreClickPlayUi()}
+  function scoreSkip(sec){const on=scorePracticeActive||playing;scoreSeekPlay((on?scorePracticeNowMs():(scorePracticeClock?.offset||0))+sec*1000)}
+  function scoreGoToMeasure(v){let m=Math.max(1,Math.round(Number(v)||1));const byLabel=(track.scoreMeasureBoxes||[]).find(b=>Number(b.label)===m);if(byLabel)m=Number(byLabel.measure);const idx=trackIndexForMeasureBeat(m,1);if(idx<0)return;scoreSeekPlay(track.taps[idx])}
   async function startScorePractice(){
     // Keep generated score-follow clicks audible on iPhone/iPad.
     await unlockAudioForMobile().catch(()=>{});
@@ -6259,6 +6322,8 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
     // start at the chosen measure
     let m=Math.round(Number($('scorePracticeFrom').value)||1);const byLabel=(track.scoreMeasureBoxes||[]).find(b=>Number(b.label)===m);if(byLabel)m=Number(byLabel.measure);const idx=trackIndexForMeasureBeat(m,1);
     scorePracticeClock={start:0,offset:idx>0?track.taps[idx]:0};await unlockAudioForMobile().catch(()=>{});if(scorePdfDoc&&(track.scoreMeasureBoxes||[]).length)await startScorePractice();else replay();syncScoreClickPlayUi()});
+  $('scoreSkipBack').addEventListener('click',()=>scoreSkip(-5));$('scoreSkipFwd').addEventListener('click',()=>scoreSkip(5));$('scorePracticeFrom').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();scoreGoToMeasure(e.target.value)}});$('scorePracticeFrom').addEventListener('change',e=>{if(scorePracticeActive||playing)scoreGoToMeasure(e.target.value)});
+  for(const [id,fn] of [['scoreSkipBackMain',()=>scoreSkip(-5)],['scoreSkipFwdMain',()=>scoreSkip(5)]])if($(id))$(id).addEventListener('click',fn);if($('scoreGoMeasureMain'))$('scoreGoMeasureMain').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();scoreGoToMeasure(e.target.value)}});
   $('scorePracticeRate').addEventListener('input',e=>scorePracticeSetRate(Number(e.target.value)/100));
   $('scoreSmoothCursor').addEventListener('change',e=>{if($('scoreSmoothCursorMain'))$('scoreSmoothCursorMain').checked=e.target.checked});$('scoreSmoothCursorMain').addEventListener('change',e=>{if($('scoreSmoothCursor'))$('scoreSmoothCursor').checked=e.target.checked});
   $('scoreFsPlayButton').addEventListener('click',async()=>{if(scorePracticeActive||playing){if(scorePracticeActive)stopScorePractice(true);if(playing)stopReplay(true);syncScoreClickPlayUi();return}await unlockAudioForMobile().catch(()=>{});if(scorePdfDoc&&(track.scoreMeasureBoxes||[]).length)startScorePractice();else replay();syncScoreClickPlayUi()});
@@ -6268,6 +6333,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
   $('scorePrevPage').addEventListener('click',()=>renderScorePage(scorePdfPage-1));
   $('scoreNextPage').addEventListener('click',()=>renderScorePage(scorePdfPage+1));
   $('scoreRemovePdfButton').addEventListener('click',()=>{if(scoreFullscreen)toggleScoreFullscreen(false);removeScorePdf()});
+  if($('scoreDotMode')){$('scoreDotMode').value=scoreDotMode();$('scoreDotMode').addEventListener('change',()=>{try{localStorage.setItem('tt-score-dot-mode',$('scoreDotMode').value==='even'?'even':'notes')}catch{}renderScoreOverlay();setScoreAnalysisStatus($('scoreDotMode').value==='even'?'Beat dots are evenly spaced in every measure.':'Beat dots line up with the notes.','good',100)})}
   $('scoreExpandBoxes').addEventListener('change',()=>{if(!scoreDetectedRawBoxes.length)return;scoreEditSnapshot();scoreApplyExpansion();applyScoreEdits($('scoreExpandBoxes').checked?'Boxes expanded to the free space around each line':'Boxes back to the staff as read')});
   $('scoreFitPageButton').addEventListener('click',toggleScoreFitPage);$('scoreFullscreenButton').addEventListener('click',()=>toggleScoreFullscreen());
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('practice-mode'))exitPracticeMode();else if(e.key==='Escape'&&scoreFullscreen)toggleScoreFullscreen(false)});syncScoreViewUi();
@@ -6278,7 +6344,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
   $('scoreMapMode').addEventListener('change',()=>{scoreMapCursor=0;updateScoreMapReadout()});
   $('scoreStage').addEventListener('pointerdown',e=>{if(!e.target.closest('.score-anchor'))mapScoreClick(e)});
   document.querySelectorAll('[data-score-edit]').forEach(b=>b.addEventListener('click',()=>setScoreEditMode(b.dataset.scoreEdit)));$('scoreEditUndo').addEventListener('click',undoScoreEdit);
-  $('scoreStage').addEventListener('pointerdown',scoreEditPointerDown,true);/* v1.9.1: listen on the window — the overlay is rebuilt during a drag, which releases pointer capture, so a fast drag used to stop after the first move */window.addEventListener('pointermove',scoreEditPointerMove);window.addEventListener('pointerup',scoreEditPointerUp);window.addEventListener('pointercancel',scoreEditPointerUp);
+  $('scoreStage').addEventListener('pointerdown',scoreEditPointerDown,true);$('scoreStage').addEventListener('click',scoreStageClick);/* v1.9.1: listen on the window — the overlay is rebuilt during a drag, which releases pointer capture, so a fast drag used to stop after the first move */window.addEventListener('pointermove',scoreEditPointerMove);window.addEventListener('pointerup',scoreEditPointerUp);window.addEventListener('pointercancel',scoreEditPointerUp);
   $('scoreOverlay').addEventListener('click',e=>{const b=e.target.closest('.score-anchor');if(!b)return;const idx=Number(b.dataset.scoreBeat),targets=scoreMapTargets(),pos=targets.indexOf(idx);if(pos>=0){scoreMapCursor=pos;scoreMappingActive=true;$('scoreStartMappingButton').textContent='Mapping… click the PDF';updateScoreMapReadout()}});
   $('scorePracticeStart').addEventListener('click',startScorePractice);
   $('scorePracticePause').addEventListener('click',pauseScorePractice);
