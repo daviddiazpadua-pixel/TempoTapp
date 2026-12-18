@@ -23,7 +23,10 @@ function mul(A,B){return[A[0]*B[0]+A[2]*B[1],A[1]*B[0]+A[3]*B[1],A[0]*B[2]+A[2]*
 function ap(M,x,y){return[M[0]*x+M[2]*y+M[4],M[1]*x+M[3]*y+M[5]]}
 async function extractPage(page,OPS){
   const vp=page.getViewport({scale:1}),W=vp.width,H=vp.height,V=vp.transform,ol=await page.getOperatorList();
-  const segs=[],fills=[];let ctm=V,stack=[],lw=1,pending=null,imgArea=0;
+  const segs=[],fills=[],glyphs=[];let ctm=V,stack=[],lw=1,pending=null,imgArea=0;
+  // v1.10 text state, so each glyph of a music font gets its own exact position (pdf.js joins neighbouring glyphs into one
+  // text item and only reports the item's start, which is not precise enough to read rhythm)
+  let tm=[1,0,0,1,0,0],tlm=[1,0,0,1,0,0],fsz=0,csp=0,wsp=0,hsc=1,lead=0,rise=0;const I6=[1,0,0,1,0,0];
   const fn=ol.fnArray,args=ol.argsArray;
   for(let i=0;i<fn.length;i++){const f=fn[i],a=args[i];
     if(f===OPS.save)stack.push([ctm,lw]);else if(f===OPS.restore){const s=stack.pop();if(s){ctm=s[0];lw=s[1]}}
@@ -31,6 +34,19 @@ async function extractPage(page,OPS){
     else if(f===OPS.paintFormXObjectBegin){stack.push([ctm,lw]);if(Array.isArray(a?.[0])&&a[0].length===6)ctm=mul(ctm,a[0])}
     else if(f===OPS.paintFormXObjectEnd){const s=stack.pop();if(s){ctm=s[0];lw=s[1]}}
     else if(f===OPS.setLineWidth)lw=a[0];
+    else if(f===OPS.beginText){tm=I6.slice();tlm=I6.slice()}
+    else if(f===OPS.setFont)fsz=Number(a[1])||0;
+    else if(f===OPS.setCharSpacing)csp=Number(a[0])||0;else if(f===OPS.setWordSpacing)wsp=Number(a[0])||0;else if(f===OPS.setHScale)hsc=(Number(a[0])||100)/100;else if(f===OPS.setLeading)lead=-(Number(a[0])||0);else if(f===OPS.setTextRise)rise=Number(a[0])||0;
+    else if(f===OPS.setTextMatrix){const q=a.length>=6?a:(a[0]||I6);tm=[q[0],q[1],q[2],q[3],q[4],q[5]];tlm=tm.slice()}
+    else if(f===OPS.moveText){tlm=mul(tlm,[1,0,0,1,a[0],a[1]]);tm=tlm.slice()}
+    else if(f===OPS.setLeadingMoveText){lead=a[1];tlm=mul(tlm,[1,0,0,1,a[0],a[1]]);tm=tlm.slice()}
+    else if(f===OPS.nextLine){tlm=mul(tlm,[1,0,0,1,0,lead]);tm=tlm.slice()}
+    else if(f===OPS.showText||f===OPS.showSpacedText){const arr=Array.isArray(a[0])?a[0]:[];let dx=0;const M=mul(ctm,tm),sx=Math.hypot(M[0],M[1])||1;
+      for(const g of arr){if(typeof g==='number'){dx-=g/1000*fsz*hsc;continue}if(!g||typeof g!=='object')continue;
+        const w=(Number(g.width)||0)/1000*fsz*hsc,u=typeof g.unicode==='string'?g.unicode.codePointAt(0):0;
+        if(u>=0xE000&&u<=0xF8FF){const P=ap(M,dx,rise);glyphs.push({c:u,x:P[0],y:P[1],w:w*sx,size:fsz*sx})}
+        dx+=w+csp*hsc+(g.isSpace?wsp*hsc:0)}
+      tm=mul(tm,[1,0,0,1,dx,0])}
     else if(f===OPS.paintImageXObject||f===OPS.paintInlineImageXObject||f===OPS.paintImageMaskXObject||f===OPS.paintImageXObjectRepeat){const sc=Math.abs(ctm[0]*ctm[3]-ctm[1]*ctm[2]);imgArea+=sc}
     // a path can be built over several constructPath ops before it is painted: keep them together
     else if(f===OPS.constructPath){(pending=pending||{pieces:[]}).pieces.push({ops:a[0],co:a[1],ctm})}
@@ -41,7 +57,7 @@ async function extractPage(page,OPS){
   const tc=await page.getTextContent(),text=[];
   for(const it of tc.items){if(!it.str||!it.str.trim())continue;let font=it.fontName;try{const o=page.commonObjs.get(it.fontName);font=o?.name||o?.loadedName||font}catch{}
     const t=it.transform,P=ap(V,t[4],t[5]),size=Math.hypot(t[2],t[3])||Math.hypot(t[0],t[1]);text.push({s:it.str,x:P[0],y:P[1],size,w:it.width||size*.5*it.str.length,font,music:isMusicFont(font)})}
-  return{W,H,segs,fills,text,imageCover:imgArea/(W*H)};
+  return{W,H,segs,fills,text,glyphs,imageCover:imgArea/(W*H)};
 }
 function emitPath(p,stroke,fill,lw,segs,fills){
   let cur=null,start=null;const scale=Math.hypot(p.pieces[0].ctm[0],p.pieces[0].ctm[1])||1,w=lw*scale;
@@ -54,7 +70,7 @@ function emitPath(p,stroke,fill,lw,segs,fills){
     else if(op===18){if(stroke&&cur&&start)segs.push({x0:cur[0],y0:cur[1],x1:start[0],y1:start[1],w});cur=start}
     else if(op===19){const x=co[k],y=co[k+1],ww=co[k+2],hh=co[k+3];k+=4;const q=[ap(ctm,x,y),ap(ctm,x+ww,y),ap(ctm,x+ww,y+hh),ap(ctm,x,y+hh)];sub.push(q);if(stroke)for(let j=0;j<4;j++)segs.push({x0:q[j][0],y0:q[j][1],x1:q[(j+1)%4][0],y1:q[(j+1)%4][1],w})}
   }}
-  if(fill)for(const s of sub){const P=s.filter(Boolean);if(P.length<3)continue;const curved=s.includes(null);let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const[x,y]of P){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}fills.push({x0,x1,y0,y1,curved,n:P.length})}
+  if(fill)for(const s of sub){const P=s.filter(Boolean);if(P.length<3)continue;const curved=s.includes(null);let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const[x,y]of P){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}fills.push({x0,x1,y0,y1,curved,n:P.length,pts:!curved&&P.length<=8?P:undefined})}
 }
 
 // ---------- analysis ----------
@@ -83,8 +99,8 @@ function findStaves(H){
       if(idx.length===5){idx.forEach(q=>used.add(q));const ls=idx.map(q=>long[q]);staves.push({top:ls[0].y,bottom:ls[4].y,sp:(ls[4].y-ls[0].y)/4,x0:median(ls.map(l=>l.x0)),x1:median(ls.map(l=>l.x1)),lines:ls.map(l=>l.y)});break}}}
   return staves.sort((a,b)=>a.top-b.top)}
 function analyzePage(raw){
-  const {W,H}=raw,Hl=hLines(raw),Vl=vLines(raw),staves=findStaves(Hl);
-  const res={W,H,staves,systems:[],text:raw.text,ok:false,imageCover:raw.imageCover||0};if(!staves.length)return res;
+  const {W,H}=raw,Hl=hLines(raw),Vl=vLines(raw),staves=findStaves(Hl);const _vl=Vl,_fills=raw.fills;
+  const res={W,H,staves,systems:[],text:raw.text,ok:false,imageCover:raw.imageCover||0,vl:_vl,fills:_fills,glyphs:raw.glyphs};if(!staves.length)return res;
   const sp=median(staves.map(s=>s.sp)),tol=Math.max(.6,sp*.3),etol=Math.max(.3,sp*.07);
   const near=(v,t)=>Math.abs(v-t)<=tol;
   // systems: staves joined by a vertical line whose ends sit on a staff's top and a lower staff's bottom
@@ -125,10 +141,41 @@ function tokens(items,gapF=.45){// join adjacent glyphs of the same font/size/ba
   const it=[...items].sort((a,b)=>Math.round(a.y)-Math.round(b.y)||a.x-b.x),out=[];
   for(const t of it){const l=out.at(-1);if(l&&l.font===t.font&&Math.abs(l.size-t.size)<.3&&Math.abs(l.y-t.y)<l.size*.25&&t.x-(l.x+l.w)<l.size*gapF&&t.x>=l.x){l.s+=(t.x-(l.x+l.w)>l.size*.18&&!/\s$/.test(l.s)?' ':'')+t.s;l.w=t.x+t.w-l.x}else out.push({...t})}
   return out}
+// ---------- v1.10 rhythm: how long every note and rest lasts, staff by staff, so a beat can be put exactly where it
+// falls. Works on notation drawn with a SMuFL music font (noteheads, rests, flags and dots are text; stems are lines;
+// beams are filled shapes). Returns, per staff of the system, the events of the measure as [quarters, x]; a whole-bar
+// rest is [-1, x]. The app only trusts a staff whose lengths add up to exactly one measure. ----------
+// height of the middle of a beam at a given x (beams slant; pieces of one beam level share this height)
+function beamYAt(f,x){const P=f.pts;if(!P||P.length<3)return(f.y0+f.y1)/2;const xx=Math.max(f.x0,Math.min(f.x1,x));let lo=1e9,hi=-1e9;for(let i=0;i<P.length;i++){const A=P[i],B=P[(i+1)%P.length];if(Math.abs(A[0]-B[0])<1e-6){if(Math.abs(A[0]-xx)<.6){lo=Math.min(lo,A[1],B[1]);hi=Math.max(hi,A[1],B[1])}continue}const t=(xx-A[0])/(B[0]-A[0]);if(t<-1e-6||t>1+1e-6)continue;const y=A[1]+(B[1]-A[1])*t;lo=Math.min(lo,y);hi=Math.max(hi,y)}return lo>hi?(f.y0+f.y1)/2:(lo+hi)/2}
+function readRhythm(res,sys,m){
+  const sp=sys.sp,gl=(res.gl||[]).filter(g=>g.x>m.x0+sp*.3&&g.x<m.x1-sp*.2&&g.y>=sys.top-sp*6&&g.y<=sys.bottom+sp*6);if(!gl.length)return[];
+  const staffOf=g=>{let best=-1,bd=1e9;sys.staves.forEach((s,i)=>{const d=g.y<s.top?s.top-g.y:g.y>s.bottom?g.y-s.bottom:0;if(d<bd){bd=d;best=i}});return bd<=sp*5?best:-1};
+  const heads=gl.filter(g=>(g.c>=0xE0A0&&g.c<=0xE0A4)||(g.c>=0xE4E2&&g.c<=0xE4E9)),flags=gl.filter(g=>g.c>=0xE240&&g.c<=0xE24F),dots=gl.filter(g=>g.c===0xE1E7);
+  const stems=(res.vl||[]).filter(l=>l.x>m.x0-sp&&l.x<m.x1+sp&&l.y1-l.y0>=sp*1.8&&l.y1-l.y0<=sp*14);
+  const beams=(res.fills||[]).filter(f=>!f.curved&&f.x1-f.x0>=sp*.9&&f.y1-f.y0>=sp*.25&&f.y1-f.y0<=sp*4&&f.x1>m.x0-sp&&f.x0<m.x1+sp);
+  const out=[];
+  sys.staves.forEach((st,si)=>{const hs=heads.filter(g=>staffOf(g)===si).sort((a,b)=>a.x-b.x);if(!hs.length)return;
+    const colsG=[];for(const h of hs){const c=colsG[colsG.length-1];if(c&&h.x-c[c.length-1].x<=sp*.7)c.push(h);else colsG.push([h])}
+    const ev=[];
+    for(const col of colsG){const x=col.reduce((a,g)=>a+g.x,0)/col.length,rest=col.find(g=>g.c>=0xE4E2);let d;
+      if(rest){d=rest.c===0xE4E2?8:rest.c===0xE4E3?(colsG.length===1?-1:4):4/Math.pow(2,rest.c-0xE4E3)}
+      else{const kind=Math.min(...col.map(g=>g.c));
+        if(kind<=0xE0A1)d=8;else if(kind===0xE0A2)d=4;else if(kind===0xE0A3)d=2;
+        else{d=1;const ys=col.map(g=>g.y),ymin=Math.min(...ys),ymax=Math.max(...ys);
+          const stem=stems.filter(l=>Math.abs(l.x-x)<=sp*.8&&l.y0<=ymax+sp*.5&&l.y1>=ymin-sp*.5).sort((a,b)=>Math.abs(a.x-x)-Math.abs(b.x-x))[0];
+          if(stem){const up=(ymin+ymax)/2-stem.y0>stem.y1-(ymin+ymax)/2,tip=up?stem.y0:stem.y1,dir=up?1:-1;// dir points from the tip back to the notehead
+            const fl=flags.filter(g=>(g.x0??g.x-sp*.5)-stem.x>=-sp*.45&&(g.x0??g.x-sp*.5)-stem.x<=sp*.45&&Math.abs(g.y-tip)<=sp*1.3)[0];
+            if(fl)d=.5/Math.pow(2,(fl.c-0xE240)>>1);
+            else{const a=Math.min(tip-sp*.4*dir,tip+sp*2.4*dir),b=Math.max(tip-sp*.4*dir,tip+sp*2.4*dir);
+              const lv=[];for(const f of beams){if(!(stem.x>=f.x0-sp*.35&&stem.x<=f.x1+sp*.35&&f.y1>=a&&f.y0<=b))continue;const y=beamYAt(f,stem.x);if(y<a||y>b)continue;if(!lv.some(q=>Math.abs(q-y)<sp*.4))lv.push(y)}if(lv.length)d=1/Math.pow(2,Math.min(4,lv.length))}}}}
+      if(d>0){const right=Math.max(...col.map(g=>g.x)),nd=new Set(dots.filter(g=>g.x>right&&g.x<right+sp*2.6&&col.some(h=>Math.abs(g.y-h.y)<=sp*.8)).map(g=>Math.round(g.x/(sp*.4)))).size;if(nd===1)d*=1.5;else if(nd>=2)d*=1.75}
+      ev.push([d,x])}
+    out.push(ev)});
+  return out}
 function sysAt(res,y,above=true){// the system whose staff region contains y, or the next system below y (for marks above a system)
   let best=null,bd=1e9;for(const s of res.systems){const pad=s.sp*2;if(y>=s.top-pad&&y<=s.bottom+pad)return s;const d=s.top-y;if(above&&d>0&&d<bd&&d<s.sp*14){bd=d;best=s}}return best}
 function readText(res){
-  const T=res.text,sp=res.sp;res.numbers=[];res.timesigs=[];res.tempos=[];res.words=[];res.titles=[];res.notes=[];
+  const T=res.text,sp=res.sp;res.numbers=[];res.timesigs=[];res.tempos=[];res.words=[];res.titles=[];res.notes=[];res.gl=[];const exactGl=Array.isArray(res.glyphs)&&res.glyphs.length>0;if(exactGl)for(const g of res.glyphs)if((g.c>=0xE0A0&&g.c<=0xE0A4)||(g.c>=0xE4E2&&g.c<=0xE4E9)||(g.c>=0xE240&&g.c<=0xE24F)||g.c===0xE1E7)res.gl.push({c:g.c,x:g.x+g.w/2,x0:g.x,y:g.y});
   // music-font glyphs: noteheads/rests (for beat placement) and time-signature digits
   const mus=T.filter(t=>t.music||[...t.s].some(ch=>isSmufl(ch.codePointAt(0))));
   const tsd=[];
@@ -136,6 +183,7 @@ function readText(res){
       if(k==='tsdigit'||(!isSmufl(c)&&/[0-9]/.test(ch)&&t.size>sp*2.5))tsd.push({d:k==='tsdigit'?c-0xE080:+ch,x,y:t.y,size:t.size,w:step});
       else if(k==='common'||k==='cut'||(!isSmufl(c)&&(ch==='c'||ch==='C')&&t.size>sp*2.5&&!/text/i.test(t.font)))tsd.push({sym:k==='cut'||ch==='C'?'2/2':'4/4',x,y:t.y,size:t.size,w:step});
       else if(k==='note'||k==='rest'||NOTEHEAD.has(ch)||REST.has(ch))res.notes.push({x:x+step/2,y:t.y,rest:k==='rest'||REST.has(ch)});
+      if(!exactGl&&((c>=0xE0A0&&c<=0xE0A4)||(c>=0xE4E2&&c<=0xE4E9)||(c>=0xE240&&c<=0xE24F)||c===0xE1E7))res.gl.push({c,x:x+step/2,x0:x,y:t.y});
       x+=step}}
   // time signatures: a numerator above the staff middle and a denominator below, at the same x, inside a staff
   for(const sys of res.systems)for(const st of sys.staves){const mid=(st.top+st.bottom)/2,inStaff=tsd.filter(d=>d.y>st.top-st.sp*.6&&d.y<st.bottom+st.sp*2.6&&d.x>=sys.x0-st.sp&&d.x<=sys.x1+st.sp);
@@ -198,7 +246,7 @@ function analyzeDocument(pages){
       if(ts.some(t=>t.alt))m.meterAlt=ts.find(t=>t.alt).alt;
       // where the music starts in the measure (after clef/key/time) and the note columns, for beat placement
       const cols=[...new Set(res.notes.filter(n=>n.x>m.x0+sys.sp*.3&&n.x<m.x1-sys.sp*.2&&n.y>=sys.top-sys.sp*6&&n.y<=sys.bottom+sys.sp*6).map(n=>Math.round(n.x*2)/2))].sort((a,b)=>a-b);
-      const cc=[];for(const c of cols){if(!cc.length||c-cc.at(-1)>sys.sp*.6)cc.push(c)}m.cols=cc;m.cx0=Math.max(m.x0,cc.length?cc[0]-sys.sp*.6:m.x0);if(m.tsX&&m.tsX>m.cx0)m.cx0=m.tsX+sys.sp*.4;
+      const cc=[];for(const c of cols){if(!cc.length||c-cc.at(-1)>sys.sp*.6)cc.push(c)}m.cols=cc;try{m.rh=readRhythm(res,sys,m)}catch{m.rh=[]}m.cx0=Math.max(m.x0,cc.length?cc[0]-sys.sp*.6:m.x0);if(m.tsX&&m.tsX>m.cx0)m.cx0=m.tsX+sys.sp*.4;
       {const hi=m.first?Math.max(m.cx0,m.x0)+sys.sp*5:m.x0+Math.min(sys.sp*4,(m.x1-m.x0)*.5),nums=res.numbers.filter(n=>n.sys===sys&&n.x>=m.x0-sys.sp*2.2&&n.x<hi);m.printed=nums.length?nums.sort((a,b)=>Math.abs(a.x-m.x0)-Math.abs(b.x-m.x0))[0].n:null}
       // title (big text) between the previous system and this one starts a new section
       m.title=null;if(m.first){const prev=res.systems[res.systems.indexOf(sys)-1],ts=res.titles.filter(t=>t.y<sys.top&&(!prev||t.y>prev.bottom)).sort((a,b)=>a.y-b.y);if(ts.length){const big=Math.max(...ts.map(t=>t.size));m.title=ts.filter(t=>t.size>=big*.6).map(t=>t.text).join(' · ').slice(0,90)}}
