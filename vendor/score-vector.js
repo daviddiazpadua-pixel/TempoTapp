@@ -14,6 +14,8 @@ const isSmufl=c=>c>=0xE000&&c<=0xF8FF;
 const smuflKind=c=>(c>=0xE0A0&&c<=0xE0FF)?'note':(c>=0xE4E0&&c<=0xE4FF)?'rest':(c>=0xE080&&c<=0xE089)?'tsdigit':(c===0xE08A)?'common':(c===0xE08B)?'cut':(c>=0xE050&&c<=0xE07F)?'clef':(c>=0xECA0&&c<=0xECB6)?'metnote':(c===0xECB7)?'metdot':(c>=0xE260&&c<=0xE26F)?'acc':(c>=0xE4C0&&c<=0xE4CF)?'fermata':null;
 const MET_SMUFL={0xECA0:8,0xECA2:4,0xECA3:2,0xECA4:2,0xECA5:1,0xECA6:1,0xECA7:.5,0xECA8:.5,0xECA9:.25,0xECAA:.25,0xECAB:.125,0xECAC:.125};
 const MET_UNI={'♩':1,'♪':.5,'\u{1D15F}':1,'\u{1D15E}':2,'\u{1D15D}':4,'\u{1D160}':.5,'\u{1D161}':.25};
+// v1.10.1 Sibelius music fonts (Opus family) are not SMuFL: translate the few symbols the rhythm reader needs.
+const OPUS_SMUFL={0x57:0xE0A0,0x77:0xE0A2,0x2D9:0xE0A3,0x153:0xE0A4,0x2211:0xE4E3,0xD3:0xE4E4,0x152:0xE4E5,0x2030:0xE4E6,0x2248:0xE4E7,0xAE:0xE4E8,0x6A:0xE240,0x4A:0xE241,0x72:0xE242,0x52:0xE243};
 const MET_OPUS={q:1,e:.5,h:2,w:4,x:.25,Q:1,E:.5,H:2};
 const TEMPO_WORDS=[['prestissimo',200],['presto',176],['vivacissimo',172],['vivace',156],['allegro molto',152],['allegro assai',152],['allegro moderato',116],['allegretto',112],['allegro',132],['moderato',104],['andantino',92],['andante',84],['adagietto',72],['adagio',66],['larghetto',60],['lento',52],['largo',50],['grave',40]];
 const isMusicFont=n=>/opus|maestro|helsinki|engraver|petrucci|jazz|inkpen|reprise|norfolk|pmw|bravura|leland|petaluma|sebastian|gootville|leipzig|finale ?maestro|finale ?ash|finale ?jazz|broadway|golden|emmentaler|feta|musejazz|november|smufl|sonata|toccata|kousaku|musescore|mscore|academico|edwin|ekmelos|gonville|lilyjazz/i.test(n||'');
@@ -26,7 +28,7 @@ async function extractPage(page,OPS){
   const segs=[],fills=[],glyphs=[];let ctm=V,stack=[],lw=1,pending=null,imgArea=0;
   // v1.10 text state, so each glyph of a music font gets its own exact position (pdf.js joins neighbouring glyphs into one
   // text item and only reports the item's start, which is not precise enough to read rhythm)
-  let tm=[1,0,0,1,0,0],tlm=[1,0,0,1,0,0],fsz=0,csp=0,wsp=0,hsc=1,lead=0,rise=0;const I6=[1,0,0,1,0,0];
+  let opus=0,tm=[1,0,0,1,0,0],tlm=[1,0,0,1,0,0],fsz=0,csp=0,wsp=0,hsc=1,lead=0,rise=0;const I6=[1,0,0,1,0,0];
   const fn=ol.fnArray,args=ol.argsArray;
   for(let i=0;i<fn.length;i++){const f=fn[i],a=args[i];
     if(f===OPS.save)stack.push([ctm,lw]);else if(f===OPS.restore){const s=stack.pop();if(s){ctm=s[0];lw=s[1]}}
@@ -35,7 +37,7 @@ async function extractPage(page,OPS){
     else if(f===OPS.paintFormXObjectEnd){const s=stack.pop();if(s){ctm=s[0];lw=s[1]}}
     else if(f===OPS.setLineWidth)lw=a[0];
     else if(f===OPS.beginText){tm=I6.slice();tlm=I6.slice()}
-    else if(f===OPS.setFont)fsz=Number(a[1])||0;
+    else if(f===OPS.setFont){fsz=Number(a[1])||0;let nm='';try{const o=page.commonObjs.get(a[0]);nm=String(o?.name||'')}catch{}const n2=nm.replace(/^[A-Z]{6}\+/,'');opus=/(Opus|Helsinki|Reprise|Inkpen2)(\s?Std)?$/i.test(n2)?1:/(Opus|Helsinki|Reprise|Inkpen2)\s?Special(\s?Std)?$/i.test(n2)?2:0}
     else if(f===OPS.setCharSpacing)csp=Number(a[0])||0;else if(f===OPS.setWordSpacing)wsp=Number(a[0])||0;else if(f===OPS.setHScale)hsc=(Number(a[0])||100)/100;else if(f===OPS.setLeading)lead=-(Number(a[0])||0);else if(f===OPS.setTextRise)rise=Number(a[0])||0;
     else if(f===OPS.setTextMatrix){const q=a.length>=6?a:(a[0]||I6);tm=[q[0],q[1],q[2],q[3],q[4],q[5]];tlm=tm.slice()}
     else if(f===OPS.moveText){tlm=mul(tlm,[1,0,0,1,a[0],a[1]]);tm=tlm.slice()}
@@ -44,7 +46,8 @@ async function extractPage(page,OPS){
     else if(f===OPS.showText||f===OPS.showSpacedText){const arr=Array.isArray(a[0])?a[0]:[];let dx=0;const M=mul(ctm,tm),sx=Math.hypot(M[0],M[1])||1;
       for(const g of arr){if(typeof g==='number'){dx-=g/1000*fsz*hsc;continue}if(!g||typeof g!=='object')continue;
         const w=(Number(g.width)||0)/1000*fsz*hsc,u=typeof g.unicode==='string'?g.unicode.codePointAt(0):0;
-        if(u>=0xE000&&u<=0xF8FF){const P=ap(M,dx,rise);glyphs.push({c:u,x:P[0],y:P[1],w:w*sx,size:fsz*sx})}
+        const uu=(u>=0xE000&&u<=0xF8FF)?u:opus===1?(OPUS_SMUFL[u]||0):(opus===2&&u===0x2122)?0xE1E7:0;
+        if(uu){const P=ap(M,dx,rise);glyphs.push({c:uu,x:P[0],y:P[1],w:w*sx,size:fsz*sx})}
         dx+=w+csp*hsc+(g.isSpace?wsp*hsc:0)}
       tm=mul(tm,[1,0,0,1,dx,0])}
     else if(f===OPS.paintImageXObject||f===OPS.paintInlineImageXObject||f===OPS.paintImageMaskXObject||f===OPS.paintImageXObjectRepeat){const sc=Math.abs(ctm[0]*ctm[3]-ctm[1]*ctm[2]);imgArea+=sc}
@@ -162,7 +165,7 @@ function readRhythm(res,sys,m){
       else{const kind=Math.min(...col.map(g=>g.c));
         if(kind<=0xE0A1)d=8;else if(kind===0xE0A2)d=4;else if(kind===0xE0A3)d=2;
         else{d=1;const ys=col.map(g=>g.y),ymin=Math.min(...ys),ymax=Math.max(...ys);
-          const stem=stems.filter(l=>Math.abs(l.x-x)<=sp*.8&&l.y0<=ymax+sp*.5&&l.y1>=ymin-sp*.5).sort((a,b)=>Math.abs(a.x-x)-Math.abs(b.x-x))[0];
+          const stem=stems.filter(l=>Math.abs(l.x-x)<=sp*.95&&l.y0<=ymax+sp*.5&&l.y1>=ymin-sp*.5).sort((a,b)=>Math.abs(a.x-x)-Math.abs(b.x-x))[0];
           if(stem){const up=(ymin+ymax)/2-stem.y0>stem.y1-(ymin+ymax)/2,tip=up?stem.y0:stem.y1,dir=up?1:-1;// dir points from the tip back to the notehead
             const fl=flags.filter(g=>(g.x0??g.x-sp*.5)-stem.x>=-sp*.45&&(g.x0??g.x-sp*.5)-stem.x<=sp*.45&&Math.abs(g.y-tip)<=sp*1.3)[0];
             if(fl)d=.5/Math.pow(2,(fl.c-0xE240)>>1);
