@@ -845,10 +845,10 @@ html,body{background:var(--ground)!important}
 .score-measure-box.selected{cursor:move}
 /* a drag on a handle, a dot or the selected box must never turn into a page scroll on touch screens (it ended the drag part-way: "it blocked me") */
 .score-bar-handle,.score-start-handle,.score-edge-handle,.score-beat-mark.draggable,.score-measure-box.selected,.score-stage.edit-resize .score-measure-box,.score-stage.edit-join .score-measure-box{touch-action:none!important}
-.score-beat-mark.tappable{pointer-events:auto;cursor:pointer;z-index:5}
+.score-tempo-tag{position:absolute;transform:translateY(calc(-100% - 16px));background:var(--bar,#141414);color:var(--bar-text,#f4f3ee);font:600 12px/1 system-ui,sans-serif;padding:6px 9px;border-radius:7px;white-space:nowrap;pointer-events:none;z-index:6;box-shadow:0 2px 8px rgba(0,0,0,.25)}.score-beat-mark.tappable{pointer-events:auto;cursor:pointer;z-index:5}
 .score-beat-mark.draggable{pointer-events:auto;cursor:grab;width:13px;height:13px;border-width:2px;z-index:5}
 .score-beat-mark.draggable.accent{width:16px;height:16px}
-.score-beat-mark.manual{box-shadow:0 0 0 2px rgba(43,95,138,.9)}
+.score-beat-mark.start{box-shadow:0 0 0 3px #fff,0 0 0 6px #1f9d55!important}.score-beat-mark.manual{box-shadow:0 0 0 2px rgba(43,95,138,.9)}
 @media (pointer:coarse){.score-beat-mark.draggable{width:20px;height:20px}.score-beat-mark.draggable.accent{width:22px;height:22px}}
 .score-measure-box.merge-target{border-color:#2b5f8a!important;border-style:dashed!important;background:rgba(43,95,138,.16)!important}
 .score-stage.edit-join .score-measure-box,.score-stage.edit-resize .score-measure-box{pointer-events:auto;cursor:pointer}
@@ -1456,7 +1456,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
   </section>
 
   <section class="panel music-map-panel">
-    <div class="section-head"><div><h2>Measures & Subdivisions</h2><p>Set time signatures and add extra clicks.</p></div><div class="duration-pill measure-status" id="measureCountPill">0 measures</div></div>
+    <div class="section-head"><div><h2>Measures, Subdivisions & Tempo</h2><p>Set time signatures, add extra clicks, and see the tempo.</p></div><div class="duration-pill measure-status" id="measureCountPill">0 measures</div></div>
     <div class="music-map-grid">
       <div class="music-map-card">
         <h3>Time-signature map</h3><p></p>
@@ -1467,6 +1467,12 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
         <h3>Subdivision regions</h3><p>Extra clicks between the beats, where you want them.</p>
         <div class="music-map-form"><label>From measure<input id="trackSubStart" type="number" min="1" step="1" value="1"></label><label>Through measure<input id="trackSubEnd" type="number" min="1" step="1" value="4"></label><label>Subdivision<select id="trackSubType"><option value="2">2 per beat · eighths</option><option value="3" selected>3 per beat · triplets / compound</option><option value="4">4 per beat · sixteenths</option></select></label><button class="secondary" id="addTrackSubdivisionButton">+ Add region</button></div>
         <div class="music-map-list" id="trackSubdivisionMapList"></div>
+      </div>
+      <!-- v1.10.2 tempo map: the tempo of the click track, measure by measure, next to the other two maps -->
+      <div class="music-map-card">
+        <h3>Tempo map</h3><p id="trackTempoMapHint">The click tempo, measure by measure.</p>
+        <div class="music-map-form" id="trackTempoForm"><label>From measure<input id="trackTempoMeasure" type="number" inputmode="numeric" min="1" step="1" placeholder="5"></label><label>New tempo (BPM)<input id="trackTempoBpm" type="number" inputmode="numeric" min="20" max="400" step="1" placeholder="72"></label><button class="secondary" id="addTrackTempoButton" type="button">+ Add change</button></div>
+        <div class="music-map-list" id="trackTempoMapList"></div>
       </div>
     </div>
     <div class="music-map-summary" id="trackMeasureSummary">Each tap is a primary beat. Measure labels will appear once you record.</div>
@@ -3208,6 +3214,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
     const inCreate=currentScreen==='recorder'&&(createMode==='sheet'||(createMode==='review'&&(track.fromScore||!!scorePdfDoc)));
     if(!inCreate){
       if(track.taps.length&&!track.loadedId&&!track.fromScore&&!(await uiConfirm('Your unsaved taps will be cleared.',{title:'Make a click track from this PDF?',okLabel:'Continue'})))return;
+      try{clearTapAlongAudio()}catch{}try{if(scorePdfDoc)removeScorePdf()}catch{}
       resetTrack('Reading the sheet music…');setCreateMode('sheet');showScreen('recorder');
     }
     setTimeout(()=>{try{document.querySelector('.score-follow-panel')?.scrollIntoView({block:'start',behavior:'smooth'})}catch{}},120);
@@ -3216,6 +3223,8 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
   async function startCreateMode(mode){
     // Starting a new path clears an existing unsaved track only after warning.
     if(track.taps.length&&!track.loadedId&&!(await uiConfirm('Your unsaved taps will be cleared.',{title:'Start a new click track?',okLabel:'Start new'})))return;
+    // v1.10.2: a new click track starts clean: the recording and the PDF from whatever was open before are put away too
+    try{clearTapAlongAudio()}catch{}try{if(scorePdfDoc)removeScorePdf()}catch{}
     resetTrack('Ready.');setCreateMode(mode);showScreen('recorder');
   }
 
@@ -3589,7 +3598,30 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
   function trackMeasureCount(){if(!track.taps.length)return 0;return trackBeatMeta(track.taps.length-1).measure}
   function subdivisionName(f){return Number(f)===2?'2 per beat · eighths':Number(f)===3?'3 per beat · triplets':Number(f)===4?'4 per beat · sixteenths':'main beat only'}
   function trackSubdivisionFactorForMeasure(measure){let factor=1;for(const r of normalizeTrackSubdivisionMap()){if(measure>=r.startMeasure&&measure<=r.endMeasure)factor=r.factor}return factor}
-  function renderTrackMusicalMap(){if(!$('trackMeterMapList'))return;const score=normalizeTrackScoreMap(),subs=normalizeTrackSubdivisionMap();$('trackStartMeter').value=score[0].meter;$('trackMeterMapList').innerHTML=score.map((x,i)=>`<span class="music-map-chip"><strong>M${x.startMeasure}</strong> ${escapeHtml(x.meter)}${i?` <button data-remove-track-meter="${x.startMeasure}" title="Remove">×</button>`:''}</span>`).join('');$('trackSubdivisionMapList').innerHTML=subs.length?subs.map((x,i)=>`<span class="music-map-chip sub">M${x.startMeasure}–${x.endMeasure}: ${escapeHtml(subdivisionName(x.factor))} <button data-remove-track-sub="${i}" title="Remove">×</button></span>`).join(''):'<span class="muted small">No extra subdivisions.</span>';const measures=trackMeasureCount();$('measureCountPill').textContent=`${measures} measure${measures===1?'':'s'}`;$('trackMeasureSummary').textContent=track.taps.length?`${track.taps.length} primary beats across ${measures} measure${measures===1?'':'s'}. Click labels use measure.beat positions.`:'Each tap is a primary beat. Measure labels will appear once you record.'}
+  // v1.10.2 tempo map. Read from the click track itself (so it is always what you will hear): the tempo of every measure,
+  // with neighbouring measures at the same tempo joined into one line and a run of speeding-up / slowing-down measures shown as "a → b".
+  // Tempo is shown the way a score prints it: per quarter note, or per dotted quarter in 6/8, 9/8 and 12/8 — not per click,
+  // so a 7/8 bar clicked in eighths at quarter = 92 reads "♩ = 92", the same as the marking above the staff.
+  function trackMeasureTempo(measure){const taps=track.taps||[],meter=String(trackMeterAtMeasure(Number(measure))),mm=/^(\d+)\/(\d+)$/.exec(meter);if(!mm)return null;
+    const num=Number(mm[1]),den=Number(mm[2]),quarters=num*4/den,dotted=den===8&&num>=6&&num%3===0,unitQ=dotted?1.5:1,bpb=scoreBeatsPerMeasure(meter),i0=trackIndexForMeasureBeat(Number(measure),1);
+    if(i0<0||!Number.isFinite(taps[i0]))return null;const i1=i0+bpb;let msPerMeasure=NaN;
+    if(Number.isFinite(taps[i1])&&taps[i1]>taps[i0])msPerMeasure=taps[i1]-taps[i0];else{const last=Math.min(taps.length-1,i1-1);if(last>i0&&taps[last]>taps[i0])msPerMeasure=(taps[last]-taps[i0])*bpb/(last-i0)}
+    if(!(msPerMeasure>0))return null;const bpm=60000*(quarters/unitQ)/msPerMeasure;return bpm>5&&bpm<1000?{bpm,unit:dotted?'dotted quarter':'quarter',meter}:null}
+  function tempoFmt(v){const r=Math.round(v);return Math.abs(v-r)<.15?String(r):v.toFixed(1)}
+  function trackTempoMap(){const taps=track.taps||[];if(taps.length<2)return[];const lastM=trackBeatMeta(taps.length-1).measure,ok=[];
+    for(let m=1;m<=lastM;m++){const t=trackMeasureTempo(m);if(t)ok.push({measure:m,bpm:t.bpm,unit:t.unit})}if(!ok.length)return[];
+    const g=[];for(const x of ok){const q=g[g.length-1];if(q&&x.unit===q.unit&&x.measure===q.z+1&&Math.abs(x.bpm-q.first)<=Math.max(.6,q.first*.012)){q.z=x.measure;q.sum+=x.bpm;q.n++}else g.push({a:x.measure,z:x.measure,first:x.bpm,sum:x.bpm,n:1,unit:x.unit})}
+    for(const q of g){q.bpm=q.sum/q.n}
+    const out=[];for(let i=0;i<g.length;){let j=i;const chain=k=>g[k+1]&&g[k+1].n===1&&g[k+1].unit===g[k].unit&&g[k+1].a===g[k].z+1;if(g[i].n===1&&chain(i)){const dir=Math.sign(g[i+1].bpm-g[i].bpm);if(dir)while(chain(j)&&Math.sign(g[j+1].bpm-g[j].bpm)===dir)j++}
+      if(j>i)out.push({a:g[i].a,z:g[j].z,from:g[i].bpm,to:g[j].bpm,unit:g[i].unit});else out.push({a:g[i].a,z:g[i].z,bpm:g[i].bpm,unit:g[i].unit});i=j+1}
+    return out}
+  function renderTrackTempoMap(){const list=$('trackTempoMapList');if(!list)return;const fmt=tempoFmt,lab=m=>typeof scoreMeasureLabel==='function'?scoreMeasureLabel(m):m;
+    const rows=trackTempoMap(),edits=new Set((track.scoreTempoEdits||[]).map(e=>Number(e.measure))),canEdit=!!track.fromScore;
+    if($('trackTempoForm'))$('trackTempoForm').style.display=canEdit?'':'none';
+    if($('trackTempoMapHint'))$('trackTempoMapHint').textContent=!rows.length?'The tempo of each measure shows here once there is a click track.':canEdit?'The tempo of the click track, measure by measure. Add a change to set your own.':'The tempo you tapped, measure by measure.';
+    list.innerHTML=rows.length?rows.map(r=>{const where=r.a===r.z?`M${lab(r.a)}`:`M${lab(r.a)}–${lab(r.z)}`,mine=canEdit&&edits.has(r.a);
+      return `<span class="music-map-chip${mine?' sub':''}"><strong>${where}</strong> ${r.from!==undefined?`${r.unit} = ${fmt(r.from)} → ${fmt(r.to)} · ${r.to>r.from?'speeding up':'slowing down'}`:`${r.unit} = ${fmt(r.bpm)}`}${mine?` <button data-remove-track-tempo="${r.a}" title="Remove your change">×</button>`:''}</span>`}).join(''):'<span class="music-map-empty">No click track yet.</span>'}
+  function renderTrackMusicalMap(){try{renderTrackTempoMap()}catch{}if(!$('trackMeterMapList'))return;const score=normalizeTrackScoreMap(),subs=normalizeTrackSubdivisionMap();$('trackStartMeter').value=score[0].meter;$('trackMeterMapList').innerHTML=score.map((x,i)=>`<span class="music-map-chip"><strong>M${x.startMeasure}</strong> ${escapeHtml(x.meter)}${i?` <button data-remove-track-meter="${x.startMeasure}" title="Remove">×</button>`:''}</span>`).join('');$('trackSubdivisionMapList').innerHTML=subs.length?subs.map((x,i)=>`<span class="music-map-chip sub">M${x.startMeasure}–${x.endMeasure}: ${escapeHtml(subdivisionName(x.factor))} <button data-remove-track-sub="${i}" title="Remove">×</button></span>`).join(''):'<span class="muted small">No extra subdivisions.</span>';const measures=trackMeasureCount();$('measureCountPill').textContent=`${measures} measure${measures===1?'':'s'}`;$('trackMeasureSummary').textContent=track.taps.length?`${track.taps.length} primary beats across ${measures} measure${measures===1?'':'s'}. Click labels use measure.beat positions.`:'Each tap is a primary beat. Measure labels will appear once you record.'}
   function addTrackMeterChange(){const measure=Math.max(2,Math.round(Number($('trackMeterMeasure').value)||2)),meter=cleanMeter($('trackMeterValue').value);track.scoreMap=normalizeTrackScoreMap([...track.scoreMap.filter(x=>Number(x.startMeasure)!==measure),{startMeasure:measure,meter}]);renderDetails();$('status').textContent=`${meter} now begins at measure ${measure}.`}
   function addTrackSubdivision(){const a=Math.max(1,Math.round(Number($('trackSubStart').value)||1)),b=Math.max(a,Math.round(Number($('trackSubEnd').value)||a)),factor=Number($('trackSubType').value)||3;track.subdivisionMap=normalizeTrackSubdivisionMap([...track.subdivisionMap,{startMeasure:a,endMeasure:b,factor}]);renderDetails();$('status').textContent=`${subdivisionName(factor)} added for measures ${a}–${b}.`}
   function scoreDrivesMeter(){return !!(track.scoreMeasureBoxes||[]).length}
@@ -4177,7 +4209,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
   let scoreLastDragEnd=0;
   function scoreStageClick(e){
     if(performance.now()-scoreLastDragEnd<350)return;
-    {const mk=e.target.closest&&e.target.closest('.score-beat-mark.tappable');if(mk&&!scoreMappingActive&&scoreEditMode==='off'){const i=Number(mk.dataset.beatIndex);if(Number.isFinite(track.taps[i]))scoreSeekPlay(track.taps[i]);return}}
+    {const mk=e.target.closest&&e.target.closest('.score-beat-mark.tappable');if(mk&&!scoreMappingActive&&scoreEditMode==='off'){const i=Number(mk.dataset.beatIndex);if(Number.isFinite(track.taps[i]))scoreSetStart(i===scoreStartBeat?null:i);return}}
     if(!scoreDetectedRawBoxes.length||scoreMappingActive||document.body.classList.contains('practice-mode'))return;
     if(scoreEditMode!=='off'&&scoreEditMode!=='resize')return;
     if(e.target.closest&&e.target.closest('.score-beat-mark,.score-anchor,.score-bar-handle,.score-start-handle,.score-edge-handle'))return;
@@ -4185,7 +4217,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
     if(hit&&$('scoreDotFrom')&&$('scoreDotScope').value==='range'){$('scoreDotFrom').value=hit.measure;$('scoreDotTo').value=hit.measure;scoreDotStateRefresh()}
     if(scoreEditMode==='off'){if(!hit)return;setScoreEditMode('resize');scoreSelectedBoxId=scoreBoxKey(hit);renderScoreOverlay();return}
     if(!hit)setScoreEditMode('resize')}
-  function scoreEditPointerUp(){const d=scoreEditDrag;if(!d)return;scoreEditDrag=null;if(d.moved)scoreLastDragEnd=performance.now();if(!d.moved){scoreEditHistory.pop();$('scoreEditUndo').disabled=!scoreEditHistory.length;if(d.kind==='beat'&&scoreEditMode==='off'&&Number.isFinite(track.taps[d.idx])){scoreLastDragEnd=performance.now();scoreSeekPlay(track.taps[d.idx])}return}
+  function scoreEditPointerUp(){const d=scoreEditDrag;if(!d)return;scoreEditDrag=null;if(d.moved)scoreLastDragEnd=performance.now();if(!d.moved){scoreEditHistory.pop();$('scoreEditUndo').disabled=!scoreEditHistory.length;if(d.kind==='beat'&&scoreEditMode==='off'&&Number.isFinite(track.taps[d.idx])){scoreLastDragEnd=performance.now();scoreSetStart(d.idx===scoreStartBeat?null:d.idx)}return}
     if(d.kind==='beat'){const m=trackBeatMeta(d.idx);applyScoreEdits(`Beat ${m.beat} of M${scoreMeasureLabel(m.measure)} placed by hand`);return}
     if(d.kind==='move'||d.kind==='left'||d.kind==='right'){applyScoreEdits(`Box of M${d.b.measure} ${d.kind==='move'?'moved':'adjusted'}`);return}
     if(d.kind==='top'||d.kind==='bottom'){if(d.target){mergeBoxes(d.b,d.target);applyScoreEdits(`Two boxes joined into M${d.b.measure}`);return}applyScoreEdits(`Box of M${d.b.measure} adjusted`);return}
@@ -4215,8 +4247,8 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
     const ov=$('scoreOverlay');if(!ov)return;ov.innerHTML='';const activeMeta=Number.isInteger(activeBeat)?trackBeatMeta(activeBeat):null;
     for(const b of (track.scoreMeasureBoxes||[]).filter(x=>Number(x.page)===scorePdfPage)){
       const box=document.createElement('span');box.className=`score-measure-box${activeMeta&&Number(b.measure)===activeMeta.measure?' active':''}${scoreEditMode==='add'?' addable':''}`;box.dataset.boxKey=scoreBoxKey(b);box.style.left=`${b.x0*100}%`;box.style.top=`${b.y0*100}%`;box.style.width=`${Math.max(.2,(b.x1-b.x0)*100)}%`;box.style.height=`${Math.max(.2,(b.y1-b.y0)*100)}%`;const lab=document.createElement('span');lab.className='score-measure-label';lab.textContent=`M${scoreMeasureLabel(b.measure)}`;box.appendChild(lab);ov.appendChild(box);
-      const meter=trackMeterAtMeasure(Number(b.measure)),beats=scoreBeatsPerMeasure(meter);for(let beat=1;beat<=beats;beat++){const idx=trackIndexForMeasureBeat(Number(b.measure),beat);if(idx<0)continue;const pt=scorePointForBeat(idx);if(!pt||Number(pt.page)!==scorePdfPage)continue;const manual=!pt.auto&&!pt.interpolated;if(!manual&&(Math.abs(pt.y-b.y)>0.002||pt.x<b.x0-1e-6||pt.x>b.x1+1e-6))continue;const mark=document.createElement('span'),accent=beatAccent(idx);mark.className=`score-beat-mark${accent?' accent':''}${manual?' manual':''}${scoreDotsDraggable()?' draggable':''}${!scoreDotsDraggable()&&scoreEditMode==='off'&&!scoreMappingActive?' tappable':''}`;mark.style.left=`${pt.x*100}%`;mark.style.top=`${(manual?pt.y:b.y)*100}%`;mark.dataset.beatIndex=String(idx);mark.title=`M${scoreMeasureLabel(b.measure)}.${beat}${scoreDotsDraggable()?' · tap to play from here, drag to move':' · tap to play from here'}`;ov.appendChild(mark)}
-      if(scoreEditMode==='resize'&&scoreBoxKey(b)===String(scoreSelectedBoxId)){box.classList.add('selected');const stageH=$('scoreStage').getBoundingClientRect().height||600,boxPx=(b.y1-b.y0)*stageH,hh=Math.max(8,Math.min(matchMedia('(pointer:coarse)').matches?28:14,boxPx*.36));/* handles never taller than a third of the box, so a short box's top and bottom handles stay apart on a fitted phone page */
+      const meter=trackMeterAtMeasure(Number(b.measure)),beats=scoreBeatsPerMeasure(meter);for(let beat=1;beat<=beats;beat++){const idx=trackIndexForMeasureBeat(Number(b.measure),beat);if(idx<0)continue;const pt=scorePointForBeat(idx);if(!pt||Number(pt.page)!==scorePdfPage)continue;const manual=!pt.auto&&!pt.interpolated;if(!manual&&(Math.abs(pt.y-b.y)>0.002||pt.x<b.x0-1e-6||pt.x>b.x1+1e-6))continue;const mark=document.createElement('span'),accent=beatAccent(idx);mark.className=`score-beat-mark${accent?' accent':''}${idx===scoreStartBeat?' start':''}${manual?' manual':''}${scoreDotsDraggable()?' draggable':''}${!scoreDotsDraggable()&&scoreEditMode==='off'&&!scoreMappingActive?' tappable':''}`;mark.style.left=`${pt.x*100}%`;mark.style.top=`${(manual?pt.y:b.y)*100}%`;mark.dataset.beatIndex=String(idx);mark.title=`M${scoreMeasureLabel(b.measure)}.${beat}${scoreDotsDraggable()?' · tap to play from here, drag to move':' · tap to play from here'}`;ov.appendChild(mark)}
+      if(scoreEditMode==='resize'&&scoreBoxKey(b)===String(scoreSelectedBoxId)){box.classList.add('selected');{const v=trackMeasureTempo(b.measure);if(v){const tg=document.createElement('span');tg.className='score-tempo-tag';tg.textContent=`M${scoreMeasureLabel(b.measure)} · ${v.unit} = ${tempoFmt(v.bpm)} · ${v.meter}`;tg.style.left=`${b.x0*100}%`;tg.style.top=`${b.y0*100}%`;ov.appendChild(tg)}}const stageH=$('scoreStage').getBoundingClientRect().height||600,boxPx=(b.y1-b.y0)*stageH,hh=Math.max(8,Math.min(matchMedia('(pointer:coarse)').matches?28:14,boxPx*.36));/* handles never taller than a third of the box, so a short box's top and bottom handles stay apart on a fitted phone page */
         for(const edge of ['left','right']){const eh=document.createElement('span');eh.className='score-edge-handle side';eh.dataset.edge=edge;eh.dataset.boxKey=scoreBoxKey(b);eh.style.top=`${b.y0*100}%`;eh.style.height=`${Math.max(.2,(b.y1-b.y0)*100)}%`;eh.style.left=`${(edge==='left'?b.x0:b.x1)*100}%`;eh.title=edge==='left'?`Drag the left edge of M${b.measure}`:`Drag the right edge of M${b.measure}`;ov.appendChild(eh)}
         for(const edge of ['top','bottom']){const eh=document.createElement('span');eh.className='score-edge-handle';eh.dataset.edge=edge;eh.dataset.boxKey=scoreBoxKey(b);eh.style.height=`${hh}px`;const stageW=$('scoreStage').getBoundingClientRect().width||800,inset=Math.min((b.x1-b.x0)*0.3,16/stageW);eh.style.left=`${(b.x0+inset)*100}%`;eh.style.width=`${Math.max(.2,(b.x1-b.x0-2*inset)*100)}%`;eh.style.top=`${(edge==='top'?b.y0:b.y1)*100}%`;eh.title=edge==='top'?`Drag the top of M${b.measure}`:`Drag the bottom of M${b.measure} · over the box below to join them`;ov.appendChild(eh)}}
       if(scoreEditMode!=='off'&&scoreEditMode!=='join'&&scoreEditMode!=='resize'){const right=document.createElement('span');right.className='score-bar-handle';right.style.left=`${b.x1*100}%`;right.style.top=`${b.y0*100}%`;right.style.height=`${(b.y1-b.y0)*100}%`;right.dataset.boxKey=scoreBoxKey(b);right.title=scoreEditMode==='remove'?`Remove the barline after M${b.measure}`:`Drag to move the barline after M${b.measure}`;ov.appendChild(right);
@@ -4263,8 +4295,16 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
   async function scoreSeekPlay(ms){if(!track.taps.length||recording)return;const was=scorePracticeActive||playing;if(scorePracticeActive)stopScorePractice(true);if(playing)stopReplay(true);
     scorePracticeClock={start:0,offset:Math.max(0,Math.min(Math.max(0,track.durationMs-50),Number(ms)||0))};await unlockAudioForMobile().catch(()=>{});
     if(scorePdfDoc&&(track.scoreMeasureBoxes||[]).length){if(was)await startScorePracticeNoCountIn();else await startScorePractice()}else replay();syncScoreClickPlayUi()}
-  function scoreSkip(sec){const on=scorePracticeActive||playing;scoreSeekPlay((on?scorePracticeNowMs():(scorePracticeClock?.offset||0))+sec*1000)}
-  function scoreGoToMeasure(v){let m=Math.max(1,Math.round(Number(v)||1));const byLabel=(track.scoreMeasureBoxes||[]).find(b=>Number(b.label)===m);if(byLabel)m=Number(byLabel.measure);const idx=trackIndexForMeasureBeat(m,1);if(idx<0)return;scoreSeekPlay(track.taps[idx])}
+  // v1.10.2: nothing but Play starts playback. Tapping a dot (or Go to measure / the 5s buttons while stopped) only chooses
+  // where Play will start; the chosen dot gets a ring. Tap it again to go back to starting from the top.
+  var scoreStartBeat=null;
+  function scoreSetStart(idx,quiet=false){scoreStartBeat=Number.isInteger(idx)&&Number.isFinite(track.taps[idx])?idx:null;
+    if(scoreStartBeat!==null){const pt=scorePointForBeat(scoreStartBeat);if(pt&&Number(pt.page)!==scorePdfPage&&scorePdfDoc){renderScorePage(Number(pt.page));setTimeout(()=>renderScoreOverlay(),350)}}
+    renderScoreOverlay();if(!quiet){const m=scoreStartBeat!==null?trackBeatMeta(scoreStartBeat):null;setScoreAnalysisStatus(m?`Play will start at measure ${scoreMeasureLabel(m.measure)}, beat ${m.beat}.`:'Play will start from the top.','good',100)}}
+  function scoreStartMs(){return scoreStartBeat!==null&&Number.isFinite(track.taps[scoreStartBeat])?track.taps[scoreStartBeat]:null}
+  function scoreSkip(sec){const on=scorePracticeActive||playing;if(on){scoreSeekPlay(scorePracticeNowMs()+sec*1000);return}
+    const t=(scoreStartMs()??0)+sec*1000,taps=track.taps||[];if(!taps.length)return;let best=0;for(let i=1;i<taps.length;i++)if(Math.abs(taps[i]-t)<Math.abs(taps[best]-t))best=i;scoreSetStart(t<=0?null:best)}
+  function scoreGoToMeasure(v){let m=Math.max(1,Math.round(Number(v)||1));const byLabel=(track.scoreMeasureBoxes||[]).find(b=>Number(b.label)===m);if(byLabel)m=Number(byLabel.measure);const idx=trackIndexForMeasureBeat(m,1);if(idx<0||!Number.isFinite(track.taps[idx])){setScoreAnalysisStatus('There is no measure with that number.','warn',100);return}if(scorePracticeActive||playing)scoreSeekPlay(track.taps[idx]);else scoreSetStart(idx)}
   async function startScorePractice(){
     // Keep generated score-follow clicks audible on iPhone/iPad.
     await unlockAudioForMobile().catch(()=>{});
@@ -4296,7 +4336,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
   }
 
   function resetTrack(message='Ready.'){
-    stopReplay(false);if(tapAlongActive){tapAlongActive=false;const a=tapAlongAudio();if(a&&!a.paused)a.pause()}recording=false;track.taps=[];track.tapAccents=[];track.durationMs=0;track.fromScore=false;track.loadedId=null;track.loadedName=null;track.loadedFolderId=null;track.scoreMap=[{startMeasure:1,meter:'4/4'}];track.subdivisionMap=[];track.scoreAnchors=[];track.scoreMeasureBoxes=[];track.scoreTempoEdits=[];track.scoreHolds=[];if(typeof renderScoreTempoEdits==='function')renderScoreTempoEdits();track.scorePdfName='';scoreDetectedRawBoxes=[];scoreMappingActive=false;scoreMapCursor=0;editHistory=[];frozenViewMs=0;segmentBaseMs=0;$('cutStart').value='1';$('cutEnd').value='2';$('timingFeedback').className='';$('timingFeedback').textContent='Press Start Clicks to begin.';$('status').textContent=message;renderDetails();
+    stopReplay(false);if(tapAlongActive){tapAlongActive=false;const a=tapAlongAudio();if(a&&!a.paused)a.pause()}recording=false;track.taps=[];track.tapAccents=[];track.durationMs=0;track.fromScore=false;track.loadedId=null;track.loadedName=null;track.loadedFolderId=null;track.scoreMap=[{startMeasure:1,meter:'4/4'}];track.subdivisionMap=[];track.scoreAnchors=[];track.scoreMeasureBoxes=[];track.scoreTempoEdits=[];track.scoreHolds=[];if(typeof renderScoreTempoEdits==='function')renderScoreTempoEdits();track.scorePdfName='';scoreDetectedRawBoxes=[];try{scoreStartBeat=null}catch{}scoreMappingActive=false;scoreMapCursor=0;editHistory=[];frozenViewMs=0;segmentBaseMs=0;$('cutStart').value='1';$('cutEnd').value='2';$('timingFeedback').className='';$('timingFeedback').textContent='Press Start Clicks to begin.';$('status').textContent=message;renderDetails();
   }
   function countInMs(){const b=Number(track.targetBpm)||0;return b>0?Math.max(300,Math.min(1200,60000/b)):700}
   async function startRecording(){ if(recording||playing||countdownBusy)return;if(window.innerWidth<=900){try{document.querySelector('.timeline-card')?.scrollIntoView({block:'start',behavior:'smooth'})}catch{}}$('status').textContent='Get ready…';await runCountdown($('recCountdown'),{n:4,ms:countInMs()});startRecordingNow()}
@@ -4578,7 +4618,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
       item.innerHTML=`<div class="track-name">${escapeHtml(t.name)}</div><div class="track-meta">${t.taps.length} beats${bpm}${dur} · updated ${escapeHtml(new Date(t.updated_at).toLocaleDateString())}</div>${badges?`<div class="track-badges">${badges}</div>`:''}<div class="track-actions"><button class="secondary" data-action="open" data-id="${t.id}">${t.has_score&&t.has_recording?'Open (score + recording)':t.has_score?'Open with Score':t.has_recording?'Open with Recording':'Open'}</button>${files}<button class="secondary" data-action="rename" data-id="${t.id}">Rename</button>${typeof shareTrackButtonHtml==='function'?shareTrackButtonHtml(t):''}<select data-action="move" data-id="${t.id}" aria-label="Move to folder">${folderOptions}</select><button class="secondary danger" data-action="delete" data-id="${t.id}">Delete</button></div>`;
       const sel=item.querySelector('select');if(folder.id!=null)sel.value=String(t.folder_id);list.appendChild(item)})}
   }
-  async function openSaved(id){const t=tracks.find(x=>x.id===id)|| (await api(`/api/tracks/${id}`)).track;resetTrack('');track.taps=[...t.taps];track.tapAccents=Array.isArray(t.tap_accents)?[...t.tap_accents]:track.taps.map(()=>null);track.durationMs=t.duration_ms;track.targetBpm=t.target_bpm;track.accentMode=t.accent_mode;track.accentEvery=t.accent_every;track.clickVolume=clampClickVolume(t.click_volume);track.scoreMap=Array.isArray(t.score_map)&&t.score_map.length?t.score_map.map(x=>({...x})):[{startMeasure:1,meter:'4/4'}];track.subdivisionMap=Array.isArray(t.subdivision_map)?t.subdivision_map.map(x=>({...x})):[];track.scoreAnchors=Array.isArray(t.score_anchors)?t.score_anchors.map(x=>({...x})):[];track.scoreMeasureBoxes=Array.isArray(t.score_measure_boxes)?t.score_measure_boxes.map(x=>({...x})):[];track.scoreTempoEdits=Array.isArray(t.score_edits?.tempo)?t.score_edits.tempo.map(x=>({...x})):[];track.scoreHolds=Array.isArray(t.score_edits?.holds)?t.score_edits.holds.map(x=>({...x})):[];if(typeof renderScoreTempoEdits==='function')renderScoreTempoEdits();track.scorePdfName=String(t.score_pdf_name||'');track.loadedId=t.id;track.loadedName=t.name;track.loadedFolderId=t.folder_id;frozenViewMs=track.durationMs;trackAttachOrigin={score:null,recording:null};if(scorePdfDoc&&!t.has_score)removeScorePdf();syncControls();$('status').textContent=`Opened “${t.name}”.`;$('timingFeedback').textContent='Saved click track loaded.';setCreateMode('review');showScreen('recorder');
+  async function openSaved(id){const t=tracks.find(x=>x.id===id)|| (await api(`/api/tracks/${id}`)).track;resetTrack('');track.taps=[...t.taps];track.tapAccents=Array.isArray(t.tap_accents)?[...t.tap_accents]:track.taps.map(()=>null);track.durationMs=t.duration_ms;track.targetBpm=t.target_bpm;track.accentMode=t.accent_mode;track.accentEvery=t.accent_every;track.clickVolume=clampClickVolume(t.click_volume);track.scoreMap=Array.isArray(t.score_map)&&t.score_map.length?t.score_map.map(x=>({...x})):[{startMeasure:1,meter:'4/4'}];track.subdivisionMap=Array.isArray(t.subdivision_map)?t.subdivision_map.map(x=>({...x})):[];track.scoreAnchors=Array.isArray(t.score_anchors)?t.score_anchors.map(x=>({...x})):[];track.scoreMeasureBoxes=Array.isArray(t.score_measure_boxes)?t.score_measure_boxes.map(x=>({...x})):[];track.scoreTempoEdits=Array.isArray(t.score_edits?.tempo)?t.score_edits.tempo.map(x=>({...x})):[];track.scoreHolds=Array.isArray(t.score_edits?.holds)?t.score_edits.holds.map(x=>({...x})):[];if(typeof renderScoreTempoEdits==='function')renderScoreTempoEdits();track.scorePdfName=String(t.score_pdf_name||'');track.loadedId=t.id;track.loadedName=t.name;track.loadedFolderId=t.folder_id;frozenViewMs=track.durationMs;trackAttachOrigin={score:null,recording:null};if(scorePdfDoc&&!t.has_score)removeScorePdf();if(!t.has_recording){try{clearTapAlongAudio()}catch{}}syncControls();$('status').textContent=`Opened “${t.name}”.`;$('timingFeedback').textContent='Saved click track loaded.';setCreateMode('review');showScreen('recorder');
     if(t.has_recording)restoreTrackRecording(t);
     if(t.has_score)restoreTrackScore(t);}
   async function waitForScoreAnalysis(maxMs=120000){const t0=Date.now();await new Promise(r=>setTimeout(r,200));while(scoreAnalysisRunning&&Date.now()-t0<maxMs)await new Promise(r=>setTimeout(r,200))}
@@ -6344,7 +6384,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
   $('scoreMakeClickButton').addEventListener('click',()=>makeClickTrackFromScore(false));
   $('scoreSectionSelect')?.addEventListener('change',e=>{scoreSectionIdx=Number(e.target.value);if(scorePracticeActive)stopScorePractice(true);scoreClickPrefill(scoreSectionRange().len);if(track.fromScore||!track.taps.length){makeClickTrackFromScore(false);const b=scoreBoxesSorted().find(x=>x.measure===scoreSectionRange().s);if(b&&b.page!==scorePdfPage)renderScorePage(b.page)}else autoMapDetectedScore()});
   $('scoreFollowTempo')?.addEventListener('change',()=>{if(track.fromScore&&scoreDetectedRawBoxes.length)makeClickTrackFromScore(false)});
-  $('scoreClickPlayButton').addEventListener('click',async()=>{await unlockAudioForMobile().catch(()=>{});if(scorePdfDoc&&(track.scoreMeasureBoxes||[]).length)startScorePractice();else replay()})
+  $('scoreClickPlayButton').addEventListener('click',async()=>{if(scoreStartMs()!==null){scoreSeekPlay(scoreStartMs());return}await unlockAudioForMobile().catch(()=>{});if(scorePdfDoc&&(track.scoreMeasureBoxes||[]).length)startScorePractice();else replay()})
   $('scorePracticeModeButton').addEventListener('click',enterPracticeMode);$('scorePracticeExit').addEventListener('click',exitPracticeMode);
   $('scorePracticePlay').addEventListener('click',async()=>{if(scorePracticeActive||playing){if(scorePracticeActive)stopScorePractice(true);if(playing)stopReplay(true);syncScoreClickPlayUi();return}
     // start at the chosen measure
@@ -6354,7 +6394,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
   for(const [id,fn] of [['scoreSkipBackMain',()=>scoreSkip(-5)],['scoreSkipFwdMain',()=>scoreSkip(5)]])if($(id))$(id).addEventListener('click',fn);if($('scoreGoMeasureMain'))$('scoreGoMeasureMain').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();scoreGoToMeasure(e.target.value)}});
   $('scorePracticeRate').addEventListener('input',e=>scorePracticeSetRate(Number(e.target.value)/100));
   $('scoreSmoothCursor').addEventListener('change',e=>{if($('scoreSmoothCursorMain'))$('scoreSmoothCursorMain').checked=e.target.checked});$('scoreSmoothCursorMain').addEventListener('change',e=>{if($('scoreSmoothCursor'))$('scoreSmoothCursor').checked=e.target.checked});
-  $('scoreFsPlayButton').addEventListener('click',async()=>{if(scorePracticeActive||playing){if(scorePracticeActive)stopScorePractice(true);if(playing)stopReplay(true);syncScoreClickPlayUi();return}await unlockAudioForMobile().catch(()=>{});if(scorePdfDoc&&(track.scoreMeasureBoxes||[]).length)startScorePractice();else replay();syncScoreClickPlayUi()});
+  $('scoreFsPlayButton').addEventListener('click',async()=>{if(scorePracticeActive||playing){if(scorePracticeActive)stopScorePractice(true);if(playing)stopReplay(true);syncScoreClickPlayUi();return}if(scoreStartMs()!==null){scoreSeekPlay(scoreStartMs());return}await unlockAudioForMobile().catch(()=>{});if(scorePdfDoc&&(track.scoreMeasureBoxes||[]).length)startScorePractice();else replay();syncScoreClickPlayUi()});
   $('scoreClickStopButton').addEventListener('click',()=>{if(scorePracticeActive)stopScorePractice(true);if(playing)stopReplay(true);syncScoreClickPlayUi()});
   for(const id of ['scoreClickBpm','scoreClickMeter','scoreClickMeasures'])$(id).addEventListener('change',()=>{if(track.fromScore&&scoreDetectedRawBoxes.length)makeClickTrackFromScore(false)});
   $('scoreLayoutMode').addEventListener('change',()=>{if(scorePdfDoc)analyzeScorePdf(false)});
@@ -6397,6 +6437,11 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
   $('scoreTempoEditApply').addEventListener('click',()=>{if(!scoreDetectedRawBoxes.length&&!Number($('scoreClickMeasures').value)){setScoreAnalysisStatus('Add a score (or a measure count) first.','warn',100);return}
     if(!track.fromScore&&track.taps.length&&!confirm('Apply rebuilds the click track from the score with your tempo changes and holds. Passages you tapped by hand will be replaced. Continue?'))return;makeClickTrackFromScore(false)});
   renderScoreTempoEdits();
+  // v1.10.2 tempo map controls (score-built click tracks): same tempo changes as "Tempo changes & holds", applied right away
+  if($('addTrackTempoButton')){$('addTrackTempoButton').addEventListener('click',()=>{const m=scoreResolveMeasure($('trackTempoMeasure').value),bpm=Math.round(Number($('trackTempoBpm').value)||0);
+      if(!m||bpm<20||bpm>400){$('status').textContent='Type the measure and a tempo between 20 and 400 BPM.';return}
+      track.scoreTempoEdits=(track.scoreTempoEdits||[]).filter(e=>Number(e.measure)!==m);track.scoreTempoEdits.push({measure:m,bpm});$('trackTempoMeasure').value='';$('trackTempoBpm').value='';renderScoreTempoEdits();makeClickTrackFromScore(false);renderTrackTempoMap()});
+    $('trackTempoMapList').addEventListener('click',e=>{const b=e.target.closest('[data-remove-track-tempo]');if(!b)return;const m=Number(b.dataset.removeTrackTempo);track.scoreTempoEdits=(track.scoreTempoEdits||[]).filter(x=>Number(x.measure)!==m);renderScoreTempoEdits();makeClickTrackFromScore(false);renderTrackTempoMap()})}
   $('trackStartMeter').addEventListener('change',()=>{track.scoreMap=normalizeTrackScoreMap([{startMeasure:1,meter:$('trackStartMeter').value},...track.scoreMap.filter(x=>Number(x.startMeasure)!==1)]);renderDetails()});
   $('addTrackMeterButton').addEventListener('click',addTrackMeterChange);
   $('addTrackSubdivisionButton').addEventListener('click',addTrackSubdivision);
