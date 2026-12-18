@@ -273,7 +273,7 @@ main{padding-top:34px}.recorder-header,.library-header,.warp-header,.help-header
 .score-anchor{position:absolute;width:16px;height:16px;border-radius:50%;transform:translate(-50%,-50%);background:#1f6b3a;border:2px solid #ecebe9;box-shadow:0 0 0 2px rgba(31,107,58,0.28);pointer-events:auto;cursor:pointer}
 .score-anchor.accent{width:19px;height:19px;background:#b5121b;box-shadow:0 0 0 3px rgba(181,18,27,0.22)}
 .score-anchor.downbeat{border-radius:5px}
-.score-anchor-label{position:absolute;transform:translate(-50%,-145%);font-size:.62rem;font-weight:900;color:#ecebe9;background:#1f6b3a;border-radius:6px;padding:2px 5px;white-space:nowrap;pointer-events:none}
+.score-anchor-label{display:none!important;position:absolute;transform:translate(-50%,-145%);font-size:.62rem;font-weight:900;color:#ecebe9;background:#1f6b3a;border-radius:6px;padding:2px 5px;white-space:nowrap;pointer-events:none}
 .score-playhead{position:absolute;width:24px;height:24px;border-radius:50%;transform:translate(-50%,-50%);border:3px solid #fff;background:rgba(20,20,20,0.78);box-shadow:0 0 0 6px rgba(20,20,20,0.18),0 0 22px rgba(20,20,20,0.55);pointer-events:none;transition:left .10s linear,top .10s linear}
 .score-map-bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:14px;background:#e7e7e4}
 .score-map-controls select{min-width:195px}
@@ -848,7 +848,7 @@ html,body{background:var(--ground)!important}
 .score-tempo-tag{position:absolute;transform:translateY(calc(-100% - 16px));background:var(--bar,#141414);color:var(--bar-text,#f4f3ee);font:600 12px/1 system-ui,sans-serif;padding:6px 9px;border-radius:7px;white-space:nowrap;pointer-events:none;z-index:6;box-shadow:0 2px 8px rgba(0,0,0,.25)}.score-beat-mark.tappable{pointer-events:auto;cursor:pointer;z-index:5}
 .score-beat-mark.draggable{pointer-events:auto;cursor:grab;width:13px;height:13px;border-width:2px;z-index:5}
 .score-beat-mark.draggable.accent{width:16px;height:16px}
-.score-beat-mark.start{box-shadow:0 0 0 3px #fff,0 0 0 6px #1f9d55!important}.score-beat-mark.manual{box-shadow:0 0 0 2px rgba(43,95,138,.9)}
+.score-dot-flag{position:absolute;transform:translate(-50%,calc(-100% - 14px));font:700 12px/1 system-ui,sans-serif;color:#ecebe9;background:#1f6b3a;border-radius:7px;padding:6px 9px;white-space:nowrap;pointer-events:none;z-index:7;box-shadow:0 2px 8px rgba(0,0,0,.25)}.score-beat-mark.start{box-shadow:0 0 0 3px #fff,0 0 0 6px #1f9d55!important}.score-beat-mark.manual{box-shadow:0 0 0 2px rgba(43,95,138,.9)}
 @media (pointer:coarse){.score-beat-mark.draggable{width:20px;height:20px}.score-beat-mark.draggable.accent{width:22px;height:22px}}
 .score-measure-box.merge-target{border-color:#2b5f8a!important;border-style:dashed!important;background:rgba(43,95,138,.16)!important}
 .score-stage.edit-join .score-measure-box,.score-stage.edit-resize .score-measure-box{pointer-events:auto;cursor:pointer}
@@ -1357,6 +1357,13 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
         </div>
       </div>
       <div class="score-edit-hint hidden" id="scoreEditHint"></div>
+      <!-- v1.10.2: after adjusting one measure's box, give the same height to its neighbours -->
+      <div class="score-toolbar-group score-dots-tools hidden" id="scoreMatchTools" role="group" aria-label="Match heights" style="margin:6px 0">
+        <span class="score-edit-label">Give this measure's height to:</span>
+        <button class="secondary compact-primary" id="scoreMatchLine" type="button">Its whole line</button>
+        <button class="secondary compact-primary" id="scoreMatchPage" type="button">Every line on this page</button>
+        <button class="secondary compact-primary" id="scoreMatchAll" type="button">Every page</button>
+      </div>
       <div class="score-toolbar-spacer">
       </div>
       <!-- v1.9.1 PRACTICE MODE: the finished click track and the score, nothing else. Shown with body.practice-mode. -->
@@ -4164,6 +4171,19 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
         for(const b of S.bx){b.y0=on?Math.max(0,S.top-Math.min(up,cap)):b.oy0;b.y1=on?Math.min(1,S.bottom+Math.min(down,cap)):b.oy1}})}
     normalizeScoreDotLines()}
   function scoreStageFrac(e){const r=$('scoreStage').getBoundingClientRect();return{x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))}}
+  // v1.10.2 match heights. The selected box is the model. Its own line gets exactly its top and bottom. Other lines keep their
+  // place on the page and get the same amount added above and below their staff as the model has (measured against the
+  // untouched boxes on the model's line), so "taller upward only" stays "taller upward only" everywhere.
+  function scoreMatchHeights(scope){const sel=scoreBoxById(scoreSelectedBoxId);if(!sel){setScoreAnalysisStatus('Click a measure first.','warn',100);return}
+    const sameLine=b=>b.page===sel.page&&(Number.isFinite(b.system)&&Number.isFinite(sel.system)?b.system===sel.system:Math.abs((b.y0+b.y1)-(sel.y0+sel.y1))<Math.min(b.y1-b.y0,sel.y1-sel.y0));
+    const has=b=>Number.isFinite(b.oy0)&&Number.isFinite(b.oy1)&&b.oy1>b.oy0,H=sel.y1-sel.y0,up=has(sel)?sel.oy0-sel.y0:null,down=has(sel)?sel.y1-sel.oy1:null,y0=sel.y0,y1=sel.y1;
+    scoreEditSnapshot();let n=0;
+    for(const b of scoreDetectedRawBoxes){if(b===sel)continue;
+      if(sameLine(b)){b.y0=y0;b.y1=y1;n++;continue}
+      if(scope==='line'||(scope==='page'&&b.page!==sel.page))continue;
+      let a,z;if(up!==null&&has(b)){a=b.oy0-up;z=b.oy1+down}else{const c=(b.y0+b.y1)/2;a=c-H/2;z=c+H/2}
+      a=Math.max(0,a);z=Math.min(1,z);if(z-a<.01)continue;b.y0=a;b.y1=z;n++}
+    const keep=scoreSelectedBoxId;applyScoreEdits(`${n} measure${n===1?'':'s'} now match M${scoreMeasureLabel(sel.measure)}'s height. Undo puts it back.`);scoreSelectedBoxId=keep;renderScoreOverlay()}
   function scoreBoxById(id){return scoreDetectedRawBoxes.find(b=>String(b.id)===String(id))}
   function scoreNextInSystem(b){const L=scoreBoxesSorted(),i=L.indexOf(b),n=L[i+1];return n&&n.page===b.page&&n.system===b.system?n:null}
   function scoreEditPointerDown(e){if(scoreEditMode!=='off'&&scoreDetectedRawBoxes.length)normalizeScoreDotLines();
@@ -4243,7 +4263,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
     for(const a of A){let best=null,bo=0;for(const b of B){if(used.has(b))continue;const o=ov(a,b);if(o>bo){bo=o;best=b}}if(best&&bo>=Math.min(a.x1-a.x0,best.x1-best.x0)*0.5){used.add(best);mergeBoxes(a,best)}}
     const top=Math.min(...A.map(b=>b.y0)),bottom=Math.max(...[...A,...B].map(b=>b.y1));for(const b of B)if(!used.has(b)){b.system=A[0].system;b.y0=top;b.y1=bottom}for(const a of A){a.y0=Math.min(a.y0,top);a.y1=Math.max(a.y1,bottom)}
     applyScoreEdits(`Two lines joined into one system`)}
-  function renderScoreOverlay(activeBeat=null){try{scoreDotStateRefresh()}catch{}
+  function renderScoreOverlay(activeBeat=null){try{scoreDotStateRefresh()}catch{}try{$('scoreMatchTools')?.classList.toggle('hidden',!(scoreEditMode==='resize'&&scoreSelectedBoxId!=null&&scoreBoxById(scoreSelectedBoxId)))}catch{}
     const ov=$('scoreOverlay');if(!ov)return;ov.innerHTML='';const activeMeta=Number.isInteger(activeBeat)?trackBeatMeta(activeBeat):null;
     for(const b of (track.scoreMeasureBoxes||[]).filter(x=>Number(x.page)===scorePdfPage)){
       const box=document.createElement('span');box.className=`score-measure-box${activeMeta&&Number(b.measure)===activeMeta.measure?' active':''}${scoreEditMode==='add'?' addable':''}`;box.dataset.boxKey=scoreBoxKey(b);box.style.left=`${b.x0*100}%`;box.style.top=`${b.y0*100}%`;box.style.width=`${Math.max(.2,(b.x1-b.x0)*100)}%`;box.style.height=`${Math.max(.2,(b.y1-b.y0)*100)}%`;const lab=document.createElement('span');lab.className='score-measure-label';lab.textContent=`M${scoreMeasureLabel(b.measure)}`;box.appendChild(lab);ov.appendChild(box);
@@ -4258,6 +4278,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
       const bi=Number(a.beatIndex)||0,meta=trackBeatMeta(bi),dot=document.createElement('button');dot.type='button';dot.className=`score-anchor${beatAccent(bi,meta)?' accent':''}${meta.downbeat?' downbeat':''}`;dot.style.left=`${a.x*100}%`;dot.style.top=`${a.y*100}%`;dot.title=`M${scoreMeasureLabel(meta.measure)}.${meta.beat} · beat ${bi+1}`;dot.dataset.scoreBeat=String(bi);ov.appendChild(dot);
       const lab=document.createElement('span');lab.className='score-anchor-label';lab.style.left=`${a.x*100}%`;lab.style.top=`${a.y*100}%`;lab.textContent=`M${scoreMeasureLabel(meta.measure)}.${meta.beat}`;ov.appendChild(lab)
     }
+    if(scoreStartBeat!==null&&Number.isFinite(track.taps[scoreStartBeat])){const p=scorePointForBeat(scoreStartBeat);if(p&&Number(p.page)===scorePdfPage){const mt=trackBeatMeta(scoreStartBeat),tp=trackMeasureTempo(mt.measure),fl=document.createElement('span');fl.className='score-dot-flag';fl.textContent=`M${scoreMeasureLabel(mt.measure)} · beat ${mt.beat}${tp?` · ${tp.unit} = ${tempoFmt(tp.bpm)}`:''}`;fl.style.left=`${Math.max(.06,Math.min(.94,p.x))*100}%`;fl.style.top=`${p.y*100}%`;ov.appendChild(fl)}}
     if(Number.isInteger(activeBeat)){const p=scorePointForBeat(activeBeat);if(p&&Number(p.page)===scorePdfPage){const h=document.createElement('span');h.className='score-playhead';h.id='scorePlayhead';h.style.left=`${p.x*100}%`;h.style.top=`${p.y*100}%`;ov.appendChild(h);setTimeout(()=>scoreFollowScroll(h),0)}}
   }
   let scorePracticeClock=null,scorePracticeSched=null; // clock: {start,offset} when practicing a score-built track with no recording loaded
@@ -6403,6 +6424,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
   $('scoreRemovePdfButton').addEventListener('click',()=>{if(scoreFullscreen)toggleScoreFullscreen(false);removeScorePdf()});
   if($('scoreDotScope')){const sc=$('scoreDotScope'),rg=$('scoreDotRange'),show=()=>{rg.style.display=sc.value==='range'?'inline-flex':'none';scoreDotStateRefresh()};$('scoreDotFrom').addEventListener('input',scoreDotStateRefresh);$('scoreDotTo').addEventListener('input',scoreDotStateRefresh);sc.addEventListener('change',show);show();
     const go=mode=>{if(sc.value==='range'){const a=Math.round(Number($('scoreDotFrom').value)),z=Math.round(Number($('scoreDotTo').value));if(!(a>=1)||!(z>=1)){setScoreAnalysisStatus('Type the first and last measure number.','warn',100);return}scoreSetDots(mode,a,z)}else scoreSetDots(mode)};
+    for(const [id,sc2] of [['scoreMatchLine','line'],['scoreMatchPage','page'],['scoreMatchAll','all']])if($(id))$(id).addEventListener('click',e=>{e.stopPropagation();scoreMatchHeights(sc2)});
     $('scoreDotsNotes').addEventListener('click',()=>go('notes'));$('scoreDotsEven').addEventListener('click',()=>go('even'))}
   $('scoreExpandBoxes').addEventListener('change',()=>{if(!scoreDetectedRawBoxes.length)return;scoreEditSnapshot();scoreApplyExpansion();applyScoreEdits($('scoreExpandBoxes').checked?'Boxes expanded to the free space around each line':'Boxes back to the staff as read')});
   $('scoreFitPageButton').addEventListener('click',toggleScoreFitPage);$('scoreFullscreenButton').addEventListener('click',()=>toggleScoreFullscreen());
@@ -6415,7 +6437,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
   $('scoreStage').addEventListener('pointerdown',e=>{if(!e.target.closest('.score-anchor'))mapScoreClick(e)});
   document.querySelectorAll('[data-score-edit]').forEach(b=>b.addEventListener('click',()=>setScoreEditMode(b.dataset.scoreEdit)));$('scoreEditUndo').addEventListener('click',undoScoreEdit);
   $('scoreStage').addEventListener('pointerdown',scoreEditPointerDown,true);$('scoreStage').addEventListener('click',scoreStageClick);/* v1.9.1: listen on the window — the overlay is rebuilt during a drag, which releases pointer capture, so a fast drag used to stop after the first move */window.addEventListener('pointermove',scoreEditPointerMove);window.addEventListener('pointerup',scoreEditPointerUp);window.addEventListener('pointercancel',scoreEditPointerUp);
-  $('scoreOverlay').addEventListener('click',e=>{const b=e.target.closest('.score-anchor');if(!b)return;const idx=Number(b.dataset.scoreBeat),targets=scoreMapTargets(),pos=targets.indexOf(idx);if(pos>=0){scoreMapCursor=pos;scoreMappingActive=true;$('scoreStartMappingButton').textContent='Mapping… click the PDF';updateScoreMapReadout()}});
+  $('scoreOverlay').addEventListener('click',e=>{const b=e.target.closest('.score-anchor');if(!b)return;if(!scoreMappingActive&&scoreEditMode==='off'){if(performance.now()-scoreLastDragEnd<350)return;const i0=Number(b.dataset.scoreBeat);scoreSetStart(i0===scoreStartBeat?null:i0);return}const idx=Number(b.dataset.scoreBeat),targets=scoreMapTargets(),pos=targets.indexOf(idx);if(pos>=0){scoreMapCursor=pos;scoreMappingActive=true;$('scoreStartMappingButton').textContent='Mapping… click the PDF';updateScoreMapReadout()}});
   $('scorePracticeStart').addEventListener('click',startScorePractice);
   $('scorePracticePause').addEventListener('click',pauseScorePractice);
   $('scorePracticeStop').addEventListener('click',()=>stopScorePractice(true));
