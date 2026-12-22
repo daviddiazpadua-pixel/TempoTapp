@@ -2,7 +2,7 @@
 <!--
   TempoTapp — Click Track Creator, Beat Analyzer, and Audio Warp
   Version 1.7.0 (2026-10-25) — timing engine, tap training that steers the whole piece, exports, on-PDF fixes
-  Version 1.17.1 (2026-12-22) — "+ Speed up / slow down" at the top: click the first and last measure, then type the tempos;
+  Version 1.17.2 (2026-12-22) — "+ Speed up / slow down" at the top: click the first and last measure, then type the tempos;
     step 1 is only boxes and dots, with no tempo pop-ups.
   Version 1.16.0 (2026-12-22) — speeding up / slowing down: set the first and last tempo of a stretch, over any number of measures;
     every tempo in the tempo map can be typed over; in Practice, click a measure or beat to start there.
@@ -910,7 +910,7 @@ body.score-steps[data-score-step="click"] .score-follow-grid,body.score-steps[da
 .score-beat-mark.tappable{pointer-events:auto;cursor:pointer;z-index:5}
 .score-beat-mark.draggable{pointer-events:auto;cursor:grab;width:13px;height:13px;border-width:2px;z-index:5}
 .score-beat-mark.draggable.accent{width:16px;height:16px}
-.score-dot-flag{position:absolute;transform:translate(-50%,calc(-100% - 14px));font:700 12px/1 system-ui,sans-serif;color:#ecebe9;background:#1f6b3a;border-radius:7px;padding:6px 9px;white-space:nowrap;pointer-events:none;z-index:7;box-shadow:0 2px 8px rgba(0,0,0,.25)}body.practice-mode .score-beat-mark.manual{box-shadow:none}body.practice-mode .score-anchor{display:none!important}.score-beat-mark.start{box-shadow:0 0 0 3px #fff,0 0 0 6px #1f9d55!important}.score-beat-mark.manual{box-shadow:0 0 0 2px rgba(43,95,138,.9)}
+.score-dot-flag{position:absolute;transform:translate(-50%,calc(-100% - 14px));font:700 12px/1 system-ui,sans-serif;color:#ecebe9;background:#1f6b3a;border-radius:7px;padding:6px 9px;white-space:nowrap;pointer-events:none;z-index:7;box-shadow:0 2px 8px rgba(0,0,0,.25)}.score-beat-mark.start{box-shadow:0 0 0 3px #fff,0 0 0 6px #1f9d55!important}.score-beat-mark.manual{box-shadow:0 0 0 2px rgba(43,95,138,.9)}/* the outline on moved dots belongs to step 1 only */body.practice-mode .score-beat-mark.manual,body.score-steps[data-score-step="click"] .score-beat-mark.manual{box-shadow:none}body.practice-mode .score-anchor,body.score-steps[data-score-step="click"] .score-anchor{display:none!important}
 @media (pointer:coarse){.score-beat-mark.draggable{width:20px;height:20px}.score-beat-mark.draggable.accent{width:22px;height:22px}}
 .score-measure-box.merge-target{border-color:#2b5f8a!important;border-style:dashed!important;background:rgba(43,95,138,.16)!important}
 .score-stage.edit-join .score-measure-box,.score-stage.edit-resize .score-measure-box{pointer-events:auto;cursor:pointer}
@@ -2078,7 +2078,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
 <script>
 (() => {
   'use strict';
-  const APP_VERSION='1.17.1';
+  const APP_VERSION='1.17.2';
   // ===== OPTIONAL FEATURE: ANALYZE A RECORDING (hidden in v1.9.1 after the advisor review) =====
   // Automatic beat detection from audio is not reliable enough for rubato classical playing, so its entry
   // points are hidden and the score is the source of timing. The Analyze page and its code are intact:
