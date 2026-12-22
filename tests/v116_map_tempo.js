@@ -1,0 +1,23 @@
+// Typing tempos in the tempo map. usage: node tests/v116_map_tempo.js <pdf> [shot]
+const {chromium}=require('playwright');let fails=0;const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails++};
+(async()=>{const b=await chromium.launch();const pg=await b.newPage({viewport:{width:+(process.env.W||1300),height:1000}});const errs=[];pg.on('pageerror',e=>errs.push(e.message));pg.on('dialog',d=>d.accept());const T=(f,...a)=>pg.evaluate(f,...a);const taps=()=>T(()=>window.__TT_TEST__.track().tapMs);
+await pg.goto('http://localhost:8765/index.html?tt-test=1');await pg.waitForTimeout(800);await pg.setInputFiles('#createSheetPdfFile',process.argv[2]);for(let i=0;i<900;i++){await pg.waitForTimeout(200);if(!(await T(()=>window.__TT_TEST__.busy()))&&/ready/i.test(await T(()=>document.getElementById('scoreAnalysisStatus').textContent)))break}
+await T(()=>{const s=document.getElementById('scoreSectionSelect');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}))});await pg.waitForTimeout(1500);await T(()=>document.querySelector('[data-score-step="click"]').click());await pg.waitForTimeout(800);await T(()=>document.querySelector('.editor').style.setProperty('display','block','important'));
+
+const wait=ms=>pg.waitForTimeout(ms);await pg.locator('#scoreFitPageButton').evaluate(e=>{if(e.getAttribute('aria-pressed')!=='true')e.click()});await wait(700);
+const meas=async m=>{await T(()=>document.getElementById('scoreOverlay').scrollIntoView({block:'center'}));const p=await T(m=>{const b=window.__TT_TEST__.scoreBoxes().find(b=>b.measure===m),r=document.getElementById('scoreOverlay').getBoundingClientRect();return[r.left+(b.x0*.3+b.x1*.7)*r.width,r.top+(b.y0*.2+b.y1*.8)*r.height]},m);await pg.mouse.click(...p);await wait(400)};
+const bpm=()=>T(()=>{const h=window.__TT_TEST__,t=h.track().tapMs,o=[];let m=1,b=1;for(let i=0;i<t.length-1;i++){const[a,d]=h.meter(m).split('/').map(Number),n=d===8&&a>=6&&a%3===0?a/3:a,q=d===8?(a>=6&&a%3===0?1.5:.5):4/d;o.push({k:'M'+m+'.'+b,q:60000*q/(t[i+1]-t[i])});if(++b>n){b=1;m++}}return o});
+const f=k=>pg.locator(`.score-ramp [data-f="${k}"]`),vals=async()=>{const o={};for(const k of ['m0','b0','q0','m1','b1','q1'])o[k]=await f(k).inputValue();return o},note=()=>pg.locator('.ramp-note').textContent().catch(()=>'');const set=async(k,v)=>{await f(k).fill(String(v));await pg.keyboard.press('Enter');await wait(350)};
+const between=(L,a,z)=>L.slice(L.findIndex(x=>x.k===a),L.findIndex(x=>x.k===z)+1).map(x=>x.q);const even=(A,q0,q1)=>A.every((q,i)=>Math.abs(q-(q0+(q1-q0)*i/(A.length-1)))<.35);
+const b0=await bpm();const near=(a,b)=>Math.abs(a-b)<.35;
+
+await pg.locator('#openMapsButton').click();await wait(400);const rows=()=>T(()=>[...document.querySelectorAll('#trackTempoMapList .music-map-chip')].map(c=>c.querySelector('strong').textContent+' '+[...c.querySelectorAll('input')].map(i=>i.value||i.placeholder).join('→')));
+console.log((await rows()).join(' | '));const inp=(a,k)=>pg.locator(`.map-tempo[data-a="${a}"][data-k="${k}"]`);const put=async(a,k,v)=>{await inp(a,k).fill(String(v));await pg.keyboard.press('Enter');await wait(400)};
+if(process.argv[3])await pg.screenshot({path:process.argv[3]+'4.png'});
+await put(1,'all',80);let L=await bpm();ok(between(L,'M1.1','M9.4').every(q=>near(q,80)),'M1-M9 set to 80 in the map');ok(L.every((x,i)=>/^M[1-9]\./.test(x.k)||near(x.q,b0[i].q)),'nothing else changed');console.log((await rows()).join(' | '));
+await put(10,'q1',100);L=await bpm();ok(even(between(L,'M10.3','M11.4'),66,100),'the accelerando now ends at 100, even steps');
+await inp(10,'q0').click();await pg.keyboard.type('72');await inp(10,'q1').click();await wait(400);ok(await T(()=>document.activeElement?.dataset?.k)==='q1','you can go box to box');L=await bpm();ok(even(between(L,'M10.3','M11.4'),72,100),'and starts at 72');
+const t1=await T(()=>window.__TT_TEST__.track().tapMs);await put(1,'all',900);ok(JSON.stringify(await T(()=>window.__TT_TEST__.track().tapMs))===JSON.stringify(t1)&&/20 to 400/.test(await pg.locator('#mapsStatus').textContent())&&await inp(1,'all').inputValue()==='80','900 is refused');
+await pg.locator('#mapsUndoButton').click();await wait(400);L=await bpm();ok(even(between(L,'M10.3','M11.4'),66,100),'Undo in the map works');
+const bb=await T(()=>window.__TT_TEST__.track().tapMs);await pg.locator('#closeMapsButton').click();await T(()=>document.getElementById('scoreMakeClickButton').click());await wait(900);const c=await T(()=>window.__TT_TEST__.track().tapMs);ok(bb.length===c.length&&Math.max(...bb.map((x,i)=>Math.abs(x-c[i])))<=12,'rebuilding keeps the map changes');
+ok(!errs.length,'no page errors '+errs.join('|'));console.log(fails?fails+' FAILED':'ALL PASS');await b.close();process.exit(fails?1:0)})();
