@@ -1,0 +1,25 @@
+// Tap an accelerando over a measure: tags must show each tapped beat. usage: node tests/v1131_tapped_tempo.js <pdf> [shot]
+const {chromium}=require('playwright');let fails=0;const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails++};
+(async()=>{const b=await chromium.launch();const pg=await b.newPage({viewport:{width:+(process.env.W||1300),height:1000}});const errs=[];pg.on('pageerror',e=>errs.push(e.message));pg.on('dialog',d=>d.accept());const T=(f,...a)=>pg.evaluate(f,...a);const taps=()=>T(()=>window.__TT_TEST__.track().tapMs);
+await pg.goto('http://localhost:8765/index.html?tt-test=1');await pg.waitForTimeout(800);await pg.setInputFiles('#createSheetPdfFile',process.argv[2]);for(let i=0;i<900;i++){await pg.waitForTimeout(200);if(!(await T(()=>window.__TT_TEST__.busy()))&&/ready/i.test(await T(()=>document.getElementById('scoreAnalysisStatus').textContent)))break}
+await T(()=>{const s=document.getElementById('scoreSectionSelect');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}))});await pg.waitForTimeout(1500);await T(()=>document.querySelector('[data-score-step="click"]').click());await pg.waitForTimeout(800);
+const gaps=(t)=>t.slice(1).map((x,i)=>x-t[i]);const diff=(a,b)=>gaps(a).map((g,i)=>[i,gaps(b)[i]-g]).filter(x=>Math.abs(x[1])>2);
+const near=(a,b)=>Math.abs(a-b)<=2;
+
+const t0=await taps();const from=3; // M2, 4/4
+await T(()=>{document.getElementById('scoreRetimeMeasure').value=2;document.getElementById('scoreRetimeButton').click()});await pg.waitForFunction(()=>!document.getElementById('guidedPadEnd').closest('.hidden')&&/tap each beat/i.test(document.getElementById('timingFeedback').textContent),null,{timeout:15000});
+const want=[900,750,600];// ms between taps: 66.7, 80, 100 BPM
+const real=await T(async w=>{const p=document.getElementById('guidedPadButton'),ts=[];const go=()=>{const e=new PointerEvent('pointerdown',{bubbles:true,button:0});ts.push(e.timeStamp);p.dispatchEvent(e)};await new Promise(r=>setTimeout(r,300));go();for(const g of w){const end=ts.at(-1)+g;await new Promise(r=>setTimeout(r,g-30));while(performance.now()<end);go()}document.getElementById('guidedPadEnd').click();return ts},want);
+await pg.waitForTimeout(700);const t1=await taps(),G=gaps(t1).slice(from,from+5),R=real.slice(1).map((x,i)=>x-real[i]);console.log('tapped',R.map(x=>x.toFixed(1)).join(' '),'| saved',G.join(' '));
+ok(R.every((x,i)=>Math.abs(x-G[i])<=1.5),'the click track has your exact taps');ok(Math.abs(G[3]-R[2])<=1.5,'beat 4 carries on at the speed you were tapping');ok(Math.abs(G[4]-gaps(t0)[from+4])<=1,'the next measure keeps the score tempo');ok(t1.length===t0.length,'same number of beats');
+const seen=[];for(let k=0;k<4;k++){await pg.locator(`.score-beat-mark.tappable[data-beat-index="${from+k}"]`).first().dispatchEvent('click');await pg.waitForTimeout(250);seen.push(Number(await pg.locator('.score-dot-flag .tempo-edit').inputValue()))}
+console.log('tags',seen.join(' '));ok(seen.every((x,k)=>Math.abs(x-60000/G[k])<.6),'each note shows its own tapped tempo');
+if(process.argv[3])await (await pg.$('#scoreStage')).screenshot({path:process.argv[3]+'1.png'});
+await T(()=>{const o=document.getElementById('scoreOverlay');o.scrollIntoView({block:'start'})});const box=await T(()=>{const b=window.__TT_TEST__.scoreBoxes().find(b=>b.measure===2),r=document.getElementById('scoreOverlay').getBoundingClientRect();return[r.left+(b.x0*.35+b.x1*.65)*r.width,r.top+(b.y0*.25+b.y1*.75)*r.height]});await pg.mouse.click(...box);await pg.waitForTimeout(400);
+const tag=await pg.locator('.score-tempo-tag').innerText();ok(/66\.\d|67/.test(tag)&&/→\s*(100|99\.\d|100\.\d)/.test(tag),'the measure shows the accelerando, not an average: '+tag.split('\n')[0]);if(process.argv[3])await (await pg.$('#scoreStage')).screenshot({path:process.argv[3]+'2.png'});
+await T(()=>document.getElementById('openMapsButton').click());const chips=await T(()=>[...document.querySelectorAll('#trackTempoMapList .music-map-chip')].slice(0,4).map(x=>x.textContent.trim()));ok(/^M2 .*→.*speeding up/.test(chips[1]),'tempo map: '+chips.join(' | '));await T(()=>document.getElementById('closeMapsButton').click());
+const fb=await T(()=>document.getElementById('timingFeedback').textContent);ok(/^[1-4] beats? moved/.test(fb),'Beat Guide marks only the tapped beats: '+fb);
+// change one tapped beat, then all of them
+await pg.locator('.score-dot-flag .tempo-edit').fill('120');await pg.keyboard.press('Enter');await pg.waitForTimeout(400);let t2=await taps();ok(Math.abs(t2[7]-t2[6]-500)<=1&&JSON.stringify(gaps(t2).slice(3,6))===JSON.stringify(G.slice(0,3)),'typing a tempo for one beat leaves the other taps alone');
+await pg.locator('.score-tempo-tag .tempo-edit').fill('90');await pg.keyboard.press('Enter');await pg.waitForTimeout(400);t2=await taps();ok(gaps(t2).slice(3,7).every(g=>Math.abs(g-666.7)<=1.5),'"Set all" makes the measure even');
+ok(!errs.length,'no page errors '+errs.join('|'));console.log(fails?fails+' FAILED':'ALL PASS');await b.close();process.exit(fails?1:0)})();
