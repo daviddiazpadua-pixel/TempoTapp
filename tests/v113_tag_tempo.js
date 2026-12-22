@@ -2,7 +2,7 @@
 const {chromium}=require('playwright');let fails=0;const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails++};
 (async()=>{const b=await chromium.launch();const pg=await b.newPage({viewport:{width:+(process.env.W||1300),height:1000}});const errs=[];pg.on('pageerror',e=>errs.push(e.message));pg.on('dialog',d=>d.accept());const T=(f,...a)=>pg.evaluate(f,...a);const taps=()=>T(()=>window.__TT_TEST__.track().tapMs);
 await pg.goto('http://localhost:8765/index.html?tt-test=1');await pg.waitForTimeout(800);await pg.setInputFiles('#createSheetPdfFile',process.argv[2]);for(let i=0;i<900;i++){await pg.waitForTimeout(200);if(!(await T(()=>window.__TT_TEST__.busy()))&&/ready/i.test(await T(()=>document.getElementById('scoreAnalysisStatus').textContent)))break}
-await T(()=>{const s=document.getElementById('scoreSectionSelect');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}))});await pg.waitForTimeout(1500);await T(()=>document.querySelector('[data-score-step="click"]').click());await pg.waitForTimeout(800);
+await T(()=>{const s=document.getElementById('scoreSectionSelect');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}))});await pg.waitForTimeout(1500);await T(()=>document.querySelector('[data-score-step="click"]').click());await pg.waitForTimeout(800);await T(()=>document.querySelector('.editor').style.setProperty('display','block','important'));
 const gaps=(t)=>t.slice(1).map((x,i)=>x-t[i]);const diff=(a,b)=>gaps(a).map((g,i)=>[i,gaps(b)[i]-g]).filter(x=>Math.abs(x[1])>2);
 const near=(a,b)=>Math.abs(a-b)<=2;
 // m1 = 3/4 (beats 0-2), m2 = 4/4 (beats 3-6)

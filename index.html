@@ -2,6 +2,8 @@
 <!--
   TempoTapp — Click Track Creator, Beat Analyzer, and Audio Warp
   Version 1.7.0 (2026-10-25) — timing engine, tap training that steers the whole piece, exports, on-PDF fixes
+  Version 1.15.0 (2026-12-22) — the score is at the top; play, tap from a measure and smooth cursor sit with it, also in full screen;
+    the click editor and the second practice box are gone from step 2; tapping can be undone.
   Version 1.14.1 (2026-12-22) — a measure that speeds up and/or slows down reads "multiple tempos".
   Version 1.14.0 (2026-12-22) — sheet music: the separate tap pad and Beat Guide are gone; tap from a chosen measure instead.
   Version 1.13.1 (2026-12-22) — tapped passages: every beat's tag shows the tempo you really tapped, not the measure's average.
@@ -253,6 +255,18 @@ main{padding-top:34px}.recorder-header,.library-header,.warp-header,.help-header
 body.score-steps.score-no-tap #tapButton,body.score-steps.score-no-tap #beatGuideCard,body.score-steps.score-no-tap .beat-visual,body.score-steps.score-no-tap .tempo-row>div:first-child,body.score-steps.score-no-tap .settings>div:first-child,body.score-steps.score-no-tap #startButton,body.score-steps.score-no-tap #endButton,body.score-steps.score-no-tap #metronomeGuideWrap,body.score-steps.score-no-tap #undoTapButton,body.score-steps.score-no-tap #playButton,body.score-steps.score-no-tap #stopButton{display:none!important}
 body.score-steps.score-no-tap .top-grid,body.score-steps.score-no-tap .tempo-row{grid-template-columns:1fr!important}
 /* v1.13 with sheet music the maps open as a pop-up from the button at the top of step 2 */
+/* v1.15 the score comes first; its settings sit under it */
+body.score-steps .score-follow-panel{display:flex!important;flex-direction:column}body.score-steps .score-follow-panel>.section-head{display:none}body.score-steps.create-mode-review .recorder-header{display:none!important}body.score-steps .recorder-header{display:none!important}
+.score-toolbar .score-play-tools{order:2;flex:1 1 100%}
+/* nothing under the score's own settings but sound, save and download: timing is changed on the score itself; practice is step 3 */
+body.score-steps .score-practice,body.score-steps.score-no-tap .editor,body.score-steps.score-no-tap .details{display:none!important}
+body.score-steps .score-follow-panel>.score-workspace{order:1}body.score-steps .score-follow-panel>.score-follow-grid{order:2;margin-top:16px}
+#scoreStepsBar{scroll-margin-top:90px}.score-top-status{margin:0 0 12px}
+.score-toolbar .score-play-tools{display:none}.score-play-tools input[type=number]{width:74px;min-height:36px;padding:6px 8px}.score-play-tools #scoreGoMeasureMain{width:132px!important}
+.score-tap-from{display:inline-flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:.82rem;font-weight:600;padding:4px 4px 4px 10px;border:1px solid var(--rule,#cfcfca);border-radius:10px}
+body.score-steps[data-score-step="click"] .score-toolbar .score-play-tools,.score-workspace.score-fullscreen .score-toolbar .score-play-tools{display:flex}
+@media (max-width:700px){.score-tap-from{padding:3px 6px;font-size:.76rem;gap:5px;flex-wrap:nowrap}.score-play-tools input[type=number]{width:56px}.score-play-tools #scoreGoMeasureMain{width:118px!important;font-size:14px}}
+body.practice-mode .score-toolbar .score-play-tools,body.practice-mode #openMapsButton{display:none!important}
 .maps-only{display:none}body.score-steps .maps-only{display:flex}
 .maps-open-row{margin:0 0 14px}.maps-backdrop{display:none;position:fixed;inset:0;background:rgba(20,20,20,.45);z-index:9000}
 body.score-steps .music-map-panel{display:none}
@@ -945,7 +959,7 @@ body.practice-mode .score-workspace.score-fullscreen .score-toolbar{padding-bott
 .score-workspace.score-fullscreen .score-toolbar-spacer{display:none}
 .score-fs-only{display:none!important}
 .score-workspace.score-fullscreen .score-fs-only{display:inline-flex!important}
-.score-workspace.score-fullscreen .score-view-tools{order:-1} /* play, fit page and exit come first in the sticky bar */
+.score-workspace.score-fullscreen .score-toolbar .score-play-tools{order:-2;flex:0 1 auto}.score-workspace.score-fullscreen .score-view-tools{order:-1} /* play, fit page and exit come first in the sticky bar */
 body.score-fullscreen-open{overflow:hidden!important}
 body.score-fullscreen-open .main-nav,body.score-fullscreen-open .dashboard-toggle{display:none!important}
 body.score-fullscreen-open .score-float-bar{z-index:960}
@@ -1307,7 +1321,10 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
       <button type="button" role="tab" data-score-step="click" aria-selected="false"><b>2</b><span>Click track<small>Tempo, time signature, timing</small></span></button>
       <button type="button" role="tab" data-score-step="practice" aria-selected="false"><b>3</b><span>Practice<small>Play along with the score</small></span></button>
     </div>
-    <div class="st-click maps-only maps-open-row"><button class="secondary" id="openMapsButton" type="button" aria-haspopup="dialog">Show tempo &amp; time signature map</button></div>
+    <div class="score-top-status">
+          <div class="score-analysis-progress" aria-hidden="true"><span id="scoreAnalysisProgressBar"></span></div>
+          <div class="score-analysis-status" id="scoreAnalysisStatus">Add a PDF to begin.</div>
+    </div>
     <div class="score-follow-grid">
       <label class="st-layout audio-drop score-pdf-drop" id="scorePdfDrop">
         <input id="scorePdfFile" type="file" accept="application/pdf,.pdf">
@@ -1316,15 +1333,13 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
       <div class="score-follow-copy">
         <div class="st-layout score-file-name" id="scorePdfFileInfo">No PDF loaded.</div>
         <div class="st-layout score-help">Add the PDF and TempoTapp builds the click track. Check the tempo and time signature below.</div>
-        <div class="score-auto-card">
+        <div class="st-layout score-auto-card">
           <div class="st-layout score-auto-row">
             <label>Score layout<select id="scoreLayoutMode"><option value="auto" selected>Auto detect</option><option value="piano">Piano / grand staff</option><option value="single">Single staff</option></select></label>
             <button class="hero-primary compact-primary" id="scoreAnalyzeButton">Analyze Score</button>
           </div>
           <!-- v1.9.1: taller boxes for very high / very low notes, never into the next line -->
           <div class="st-layout score-auto-row"><label class="score-follow"><input type="checkbox" id="scoreExpandBoxes"> Expand boxes to catch very high and very low notes</label><span class="score-analysis-status"></span></div>
-          <div class="score-analysis-progress" aria-hidden="true"><span id="scoreAnalysisProgressBar"></span></div>
-          <div class="score-analysis-status" id="scoreAnalysisStatus">Add a PDF to begin.</div>
           <div class="st-layout score-auto-note">Missed barline? Use <strong>Fix measures</strong> below.</div>
         </div>
         <div class="st-click score-click-card" id="scoreClickCard">
@@ -1337,7 +1352,6 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
             <button class="hero-primary compact-primary" id="scoreMakeClickButton" disabled>Make Click Track</button>
           </div>
           <div class="score-auto-row hidden" id="scoreFollowRow"><label class="score-follow"><input type="checkbox" id="scoreFollowTempo" checked> Follow the tempo changes printed in the score</label><span class="score-analysis-status" id="scoreTempoSummary"></span></div>
-          <div class="score-auto-row"><label class="score-follow"><input type="checkbox" id="scoreSmoothCursorMain"> Smooth cursor while playing (glides between beats instead of jumping)</label></div>
           <!-- v1.9.1: edit the built click track — a tempo from a given measure, and holds (a beat held longer) -->
           <div class="score-tempo-edits" id="scoreTempoEdits">
             <div class="score-tempo-edits-head"><strong>Tempo changes &amp; holds</strong><span class="score-analysis-status">Change the tempo from a measure, or hold a beat longer.</span></div>
@@ -1355,12 +1369,11 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
               <button class="hero-primary compact-primary" id="scoreTempoEditApply" type="button">Apply to click track</button>
             </div>
           </div>
-          <!-- v1.9.1: tap your own timing over a passage (ritardando, accelerando, fermata) -->
-          <div class="score-auto-row score-retime-row"><label>Tap your own timing from measure<input id="scoreRetimeMeasure" type="number" inputmode="numeric" min="1" step="1" value="1"></label><button class="hero-primary compact-primary" id="scoreRetimeButton">Tap from here</button><span class="score-analysis-status">Count-in, then tap each beat. Press End when done.</span></div>
-          <div class="score-auto-row"><button class="secondary compact-primary" id="scoreClickPlayButton" disabled>▶ Play Click Track</button><button class="secondary compact-primary" id="scoreClickStopButton" disabled>■ Stop</button><button class="secondary compact-primary" id="scoreSkipBackMain" type="button" title="Back 5 seconds">« 5s</button><button class="secondary compact-primary" id="scoreSkipFwdMain" type="button" title="Forward 5 seconds">5s »</button><input id="scoreGoMeasureMain" type="number" inputmode="numeric" min="1" step="1" placeholder="Go to measure" title="Type a measure number and press Enter" style="width:130px"><span class="score-analysis-status" id="scoreClickPlayStatus"></span></div>
+          <div class="score-auto-row" hidden style="display:none"><button class="secondary compact-primary" id="scoreClickPlayButton" disabled>▶ Play Click Track</button><button class="secondary compact-primary" id="scoreClickStopButton" disabled>■ Stop</button><span class="score-analysis-status" id="scoreClickPlayStatus"></span></div>
         </div>
       </div>
     </div>
+    <div class="tt-countdown floating hidden" id="recCountdown" aria-live="assertive"></div>
     <!-- v1.9.1 guided recording pad: always reachable (also over the full-screen score) -->
     <div class="guided-pad hidden" id="guidedPad" role="group" aria-label="Tap pad"><button type="button" class="guided-pad-tap" id="guidedPadButton">TAP<small id="guidedPadInfo">metronome</small></button><button type="button" class="guided-pad-end" id="guidedPadEnd">■ End</button></div>
     <div class="score-float-bar hidden" id="scoreFloatBar" role="group" aria-label="Score playback"><button type="button" id="scoreFloatStop">■ Stop</button><span id="scoreFloatInfo"></span></div>
@@ -1390,10 +1403,17 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
           <button class="secondary compact-primary" id="scoreDotsEven" type="button" aria-pressed="false" title="Beat dots are the same distance apart in each measure">Evenly spaced</button>
           <span class="score-edit-label" id="scoreDotState"></span>
         </div>
+        <!-- v1.15: everything you need while looking at the score: play, tap your own timing, smooth cursor. Shown in step 2 and in full screen -->
+        <div class="score-toolbar-group score-play-tools" role="group" aria-label="Play and tap">
+          <button class="hero-primary compact-primary" id="scoreFsPlayButton" type="button">▶ Play</button>
+          <button class="secondary compact-primary" id="scoreSkipBackMain" type="button" title="Back 5 seconds">« 5s</button><button class="secondary compact-primary" id="scoreSkipFwdMain" type="button" title="Forward 5 seconds">5s »</button><input id="scoreGoMeasureMain" type="number" inputmode="numeric" min="1" step="1" placeholder="Go to measure" title="Type a measure number and press Enter" style="width:130px">
+          <span class="score-tap-from"><label for="scoreRetimeMeasure">Tap your own timing from measure</label><input id="scoreRetimeMeasure" type="number" inputmode="numeric" min="1" step="1" value="1"><button class="hero-primary compact-primary" id="scoreRetimeButton" type="button" title="Count-in, then tap each beat. Press End when done.">Tap from here</button></span>
+          <label class="score-follow" title="The marker glides between beats instead of jumping"><input type="checkbox" id="scoreSmoothCursorMain"> Smooth cursor</label>
+          <button class="secondary compact-primary" id="scoreTimingUndo" type="button" disabled title="Take back the last tempo, time signature or tapping change">Undo</button>
+        </div>
         <div class="score-toolbar-group score-view-tools">
-          <!-- v1.9.1: play/stop in the toolbar while the score fills the screen, so there is nothing to scroll to -->
-          <button class="hero-primary compact-primary score-fs-only" id="scoreFsPlayButton" type="button">▶ Play</button>
           <button class="secondary compact-primary" id="scorePracticeModeButton" type="button" style="display:none">Practice mode</button>
+          <button class="st-click secondary compact-primary" id="openMapsButton" type="button" aria-haspopup="dialog">Show tempo &amp; time signature map</button>
           <button class="secondary compact-primary" id="scoreFitPageButton" type="button" aria-pressed="false">Fit page</button>
           <button class="secondary compact-primary" id="scoreFullscreenButton" type="button" aria-pressed="false">Full screen</button>
           <button class="st-layout secondary compact-primary" id="scoreRemovePdfButton">Remove PDF</button>
@@ -1537,7 +1557,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
     <div class="drag-edit-block">
       <div class="drag-edit-head"><div><div class="drag-edit-title">Drag clicks to adjust timing</div><span class="drag-edit-sub">Grab any pink click and move it left or right.</span></div><div class="drag-edit-readout" id="dragEditReadout">—</div></div>
       <div class="drag-editor-scroll" id="dragEditorScroll"><div class="drag-editor disabled" id="dragEditor"><div class="drag-editor-baseline"></div><div id="dragEditorTicks"></div><div id="dragEditorMarkers"></div><div class="drag-editor-playhead hidden" id="dragEditorPlayhead"></div><div class="drag-editor-empty" id="dragEditorEmpty">Finish a click track to edit its clicks.</div></div></div>
-      <div class="drag-editor-help">Drag a click to retime it.</div><div class="tt-countdown floating hidden" id="recCountdown" aria-live="assertive"></div>
+      <div class="drag-editor-help">Drag a click to retime it.</div>
     </div>
     <div class="cut-row"><div><label class="field-label" for="cutStart">Start beat</label><div class="number-wrap"><input id="cutStart" type="number" min="1" step="1" value="1"><span>beat</span></div></div><div><label class="field-label" for="cutEnd">End beat</label><div class="number-wrap"><input id="cutEnd" type="number" min="1" step="1" value="2"><span>beat</span></div></div><button class="secondary remove-btn" id="cutButton" disabled>Remove Beats</button><button class="secondary" id="undoEditButton" disabled>Undo Edit</button></div>
     <div class="microcopy">Example: remove beats 9 through 16. Everything after those beats shifts earlier automatically.</div>
@@ -2044,7 +2064,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
 <script>
 (() => {
   'use strict';
-  const APP_VERSION='1.14.1';
+  const APP_VERSION='1.15.0';
   // ===== OPTIONAL FEATURE: ANALYZE A RECORDING (hidden in v1.9.1 after the advisor review) =====
   // Automatic beat detection from audio is not reliable enough for rubato classical playing, so its entry
   // points are hidden and the score is the source of timing. The Analyze page and its code are intact:
@@ -4026,7 +4046,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
     const nEdits=tempoEdits.length+holds.length;
     const msg=`Click track ready · ${nEdits?`${tempoEdits.length?`${tempoEdits.length} tempo change${tempoEdits.length===1?'':'s'}`:''}${tempoEdits.length&&holds.length?' and ':''}${holds.length?`${holds.length} hold${holds.length===1?'':'s'}`:''} applied · `:''}${R.sec?`“${R.sec.title||'Section'}” · m${scoreMeasureLabel(1)}–${scoreMeasureLabel(measures)} · `:''}${measures} measures${map.length>1?` · ${map.length-1} time-signature change${map.length===2?'':'s'}`:` of ${map[0].meter}`}${plan?` · follows the printed tempos (${scoreUnitGlyph(scoreTempoBase.unit)} = ${bpm} at the start${nTempo>1?`, ${nTempo} different tempos`:''})`:` at ${bpm} BPM`} · ${durTxt}. Press Play to hear it, or Practice to follow the score.`;
     scoreLastBuildMsg=msg;if(scoreReadMode==='exact'&&!auto&&scoreDetectedRawBoxes.some(b=>b.src==='exact')){setScoreAnalysisStatus('✓ Read exactly from the PDF and checked · '+msg,'good',100);$('status').textContent=msg;return}
-    setScoreAnalysisStatus(msg,'good',100);if(auto)setTimeout(()=>{try{$('scoreClickCard')?.scrollIntoView({block:'center',behavior:'smooth'})}catch{}},150);$('status').textContent=auto?`Click track built from ${track.scorePdfName||'the score'}. Check the tempo and time signature in Score Follow.`:msg;
+    setScoreAnalysisStatus(msg,'good',100);if(auto)setTimeout(()=>{try{$('scoreStepsBar')?.scrollIntoView({block:'start',behavior:'smooth'})}catch{}},150);$('status').textContent=auto?`Click track built from ${track.scorePdfName||'the score'}. Check the tempo and time signature in Score Follow.`:msg;
   }
   // Test hook for tests/score_corpus.js (read-only; only present with ?tt-test in the URL).
   if(/[?&]tt-test\b/.test(location.search))window.__TT_TEST__={scoreBoxes:()=>scoreDetectedRawBoxes.map(b=>({...b})),meter:m=>trackMeterAtMeasure(m),anchors:()=>track.scoreAnchors,track:()=>({taps:track.taps.length,tapMs:[...track.taps],scoreMap:JSON.parse(JSON.stringify(track.scoreMap||[])),bpm:track.targetBpm}),rec:()=>({recording,segmentStartReal,segmentBaseMs,listenActive,playing}),analysis:()=>({taps:[...analysisTrainingTaps],down:analysisFirstDownbeatSec,beats:beatAnalysis?.rawBeats?.length||0,firstBeats:(beatAnalysis?.rawBeats||[]).slice(0,6),pos:(beatAnalysis?.barPositions||[]).slice(0,12)}),tempo:()=>scoreDetectedTempo,tempoEvents:()=>scoreTempoEvents(),aiffCheck:async url=>{const r=await fetch(url),b=await r.blob(),f=new File([b],url.split('/').pop());const w=await audioFileForBrowser(f);const ctx=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,44100,44100);const ab=await ctx.decodeAudioData(await w.arrayBuffer());return{name:w.name,type:w.type,ch:ab.numberOfChannels,sr:ab.sampleRate,dur:+ab.duration.toFixed(3),peak:Math.max(...ab.getChannelData(0).filter((_,i)=>i%7===0).map(Math.abs))}},asReopened:()=>{track.fromScore=false;scoreDetectedRawBoxes=[];scoreSections=[];scoreSectionIdx=-1},sectionIdx:()=>scoreSectionIdx,sections:()=>JSON.parse(JSON.stringify(scoreSections)),meters:()=>scoreDetectedMeters,total:()=>scoreDetectedTotal,busy:()=>scoreAnalysisRunning,renderPage:async p=>{const page=await scorePdfDoc.getPage(p),base=page.getViewport({scale:1}),scale=Math.min(170/72,Math.sqrt(7e6/Math.max(1,base.width*base.height))),vp=page.getViewport({scale}),cv=document.createElement('canvas');cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,cv.width,cv.height);await page.render({canvasContext:c,viewport:vp}).promise;return cv.toDataURL('image/png')},setRecordedTrack:(taps,accents,map)=>{track.taps=[...taps];track.tapAccents=[...accents];track.durationMs=taps.at(-1)+600;track.scoreMap=map;track.fromScore=false;track.scoreAnchors=[];renderDetails();autoMapDetectedScore()},anchors:()=>JSON.parse(JSON.stringify(track.scoreAnchors||[])),boxes:()=>JSON.parse(JSON.stringify(track.scoreMeasureBoxes||[])),events:()=>expandedTrackClickEvents().filter(e=>e.primary).map(e=>({i:e.index,m:e.meta.measure,b:e.meta.beat,acc:e.accent})),page:()=>scorePdfPage};
@@ -4488,7 +4508,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
   function renderDetails(){
     syncCreateScoreVisibility();
     const bpm=recentBpm(); $('bpm').textContent=bpm??'—';
-    $('startButton').disabled=recording||playing;$('endButton').disabled=!recording||playing;$('undoTapButton').disabled=!recording||!track.taps.length||playing;$('playButton').disabled=recording||playing||track.durationMs<=0;$('stopButton').disabled=!playing;$('saveButton').disabled=recording||playing||track.durationMs<=0||!track.taps.length;/* Security review: a recording with no taps is not a click track */$('exportButton').disabled=recording||playing||track.durationMs<=0||!track.taps.length;for(const id of ['exportMp3Button','exportWavButton','exportMixMp3Button'])if($(id))$(id).disabled=$('exportButton').disabled;if($('exportMixMp3Button'))$('exportMixMp3Button').classList.toggle('hidden',!tapAlongUrl);$('cutButton').disabled=recording||playing||track.durationMs<=0;$('undoEditButton').disabled=!editHistory.length;
+    $('startButton').disabled=recording||playing;$('endButton').disabled=!recording||playing;$('undoTapButton').disabled=!recording||!track.taps.length||playing;$('playButton').disabled=recording||playing||track.durationMs<=0;$('stopButton').disabled=!playing;$('saveButton').disabled=recording||playing||track.durationMs<=0||!track.taps.length;/* Security review: a recording with no taps is not a click track */$('exportButton').disabled=recording||playing||track.durationMs<=0||!track.taps.length;for(const id of ['exportMp3Button','exportWavButton','exportMixMp3Button'])if($(id))$(id).disabled=$('exportButton').disabled;if($('exportMixMp3Button'))$('exportMixMp3Button').classList.toggle('hidden',!tapAlongUrl);$('cutButton').disabled=recording||playing||track.durationMs<=0;$('undoEditButton').disabled=!editHistory.length;$('scoreTimingUndo').disabled=!editHistory.length||recording||playing;
     $('startButton').textContent=recording?'● Recording…':'● Start Clicks';
     syncTapAlongUi();syncScoreClickPlayUi();
     const measureCount=trackMeasureCount();$('durationPill').textContent=`${track.taps.length} beat${track.taps.length===1?'':'s'} · ${measureCount} measure${measureCount===1?'':'s'}`; $('dashTime').textContent=String(track.taps.length);
@@ -4580,7 +4600,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
       if(k>0&&track.scoreTaps&&track.scoreTaps.length===track.taps.length){const b=track.scoreTaps,z=g.from+k,b0=b[g.from],t0=track.taps[g.from],b1=z<b.length?b[z]:b.at(-1)+g.tailMs,t1=z<b.length?track.taps[z]:track.durationMs,f=(t1-t0)/Math.max(1,b1-b0);
         track.scoreTaps=b.map((x,i)=>i<g.from?x:i<z?Math.round(t0+(x-b0)*f):Math.round(x+t1-b1));guideViewMs=t0+4000}
 
-      const touched=[...Array(k).keys()].filter(j=>!g.auto.has(g.from+j)).length;if(touched)track.fromScore=false;
+      const touched=[...Array(k).keys()].filter(j=>!g.auto.has(g.from+j)).length;if(touched){track.fromScore=false;if(g.undoTap)editHistory.push(g.undoTap)}
       $('status').textContent=touched?`Retimed from M${scoreMeasureLabel(trackBeatMeta(g.from).measure)} · ${touched} beat${touched===1?'':'s'} tapped by you${k<g.planned.length?' · the rest of the piece keeps its planned durations after your last beat':' · the whole passage is yours'}.`:'No taps — the click track is unchanged.';
       renderDetails();syncScorePdfUi();renderScoreOverlay();return}
     track.durationMs=Math.max(track.durationMs,track.taps.length?track.taps.at(-1)+g.lastInterval:0);$('status').textContent=`Recording ended · ${track.taps.length} beats (${g.userCount||[...track.taps.keys()].filter(i=>!g.auto.has(i)).length} tapped by you, the rest from the metronome).`
@@ -4599,15 +4619,17 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
     // accept a printed bar number or a track measure number
     let m=Math.round(Number(measureLabelOrNo)||1);const byLabel=(track.scoreMeasureBoxes||[]).find(b=>Number(b.label)===m);if(byLabel)m=Number(byLabel.measure);
     const from=trackIndexForMeasureBeat(m,1);if(from<0){$('status').textContent=`Measure ${measureLabelOrNo} is not in this click track.`;return}
+    if(scoreStepsOn()&&scoreStep==='layout')setScoreStep('click',true); // tapping changes timing, which is step 2 (the count-in lives there too)
     if(scorePracticeActive)stopScorePractice(true);if(listenActive)stopListenWithAudio(true);
     await unlockAudioForMobile().catch(()=>{});
     const planned=track.taps.slice(from),accents=(track.tapAccents||[]).slice(from),tailMs=Math.max(60,track.durationMs-track.taps.at(-1)),prevIv=from>0?track.taps[from]-track.taps[from-1]:(planned[1]-planned[0])||60000/Math.max(20,track.targetBpm||100);
     const bpb=scoreBeatsPerMeasure(trackMeterAtMeasure(m));$('status').textContent=`3, 2, 1 — then tap every beat from measure ${scoreMeasureLabel(m)} (${bpb} per measure) at the speed you want.`;guidedPadShow(true);if($('guidedPadInfo'))$('guidedPadInfo').textContent=`From M${scoreMeasureLabel(m)} · 3, 2, 1…`;
     renderScoreOverlay(from);await runCountdown($('recCountdown'),{n:3,ms:Math.max(350,Math.min(1200,prevIv))});if(recording||playing){guidedPadShow(false);return}
+    const undoTap={taps:[...track.taps],tapAccents:[...(track.tapAccents||[])],durationMs:track.durationMs,scoreTaps:track.scoreTaps?[...track.scoreTaps]:null,tempoEdits:(track.scoreTempoEdits||[]).map(x=>({...x})),fromScore:track.fromScore};
     track.taps.length=from;track.tapAccents=(track.tapAccents||[]).slice(0,from);track.durationMs=from>0?track.taps[from-1]:0;
     segmentBaseMs=from>0?track.taps[from-1]:0;segmentStartReal=performance.now();recording=true;frozenViewMs=segmentBaseMs;tapAlongActive=false;renderDetails();startAnimation();
     // silent: no metronome — the score advances one marked beat per tap, so each measure takes exactly the tempo you tap
-    guided={mode:'score',silent:true,from,planned,accents,tailMs,planIdx:0,auto:new Map(),lastInterval:prevIv,nextExpected:Infinity,timer:null};
+    guided={mode:'score',undoTap,silent:true,from,planned,accents,tailMs,planIdx:0,auto:new Map(),lastInterval:prevIv,nextExpected:Infinity,timer:null};
     guided.timer=setInterval(guidedPump,50);$('timingFeedback').textContent=`Tap each beat (${bpb} per measure) at the speed you want — the score moves one beat per tap. Press End when the passage is done; the rest of the piece follows your last beat.`;
   }
   function recordTap(style='auto',ts){if(guidedActive()&&!playing){const now=currentRecordTime(ts),prev=track.taps.length?Math.max(...track.taps.filter(t=>t<=now)):null;if(prev!==null&&now<=prev+12)return;guidedTap(now,style);return}
@@ -4647,7 +4669,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
   }
   function stopListenWithAudio(pauseAudio=true){if(!listenActive)return;listenActive=false;listenSched?.stop();listenSched=null;clearTimeout(listenRefreshTimer);listenRefreshTimer=null;listenLastHit?.classList.remove('hit');listenLastHit=null;const a=tapAlongAudio();if(pauseAudio&&a&&!a.paused)a.pause();if(a&&listenPrevVolume!==null){a.volume=listenPrevVolume;listenPrevVolume=null}frozenViewMs=a?a.currentTime*1000:frozenViewMs;stopAnimation();updateDragPlayhead();setTapAlongStatus('Stopped. Press Listen to hear the recording with your clicks again, or Play & Tap to retap from here.');syncTapAlongUi()}
   function removeSection(){if(recording||playing||track.durationMs<=0||!track.taps.length)return;const startBeat=Math.max(1,Math.round(Number($('cutStart').value))),endBeat=Math.min(track.taps.length,Math.round(Number($('cutEnd').value)));if(!Number.isFinite(startBeat)||!Number.isFinite(endBeat)||endBeat<startBeat){$('status').textContent='Choose an end beat at or after the start beat.';return}const a=track.taps[startBeat-1],b=endBeat<track.taps.length?track.taps[endBeat]:track.durationMs;if(!Number.isFinite(a)||!Number.isFinite(b)||b<=a){$('status').textContent='That beat range cannot be removed.';return}editHistory.push({taps:[...track.taps],tapAccents:[...(track.tapAccents||[])],durationMs:track.durationMs});const cut=b-a,keep=track.taps.map((_,i)=>i<startBeat-1||i>endBeat-1);track.taps=track.taps.filter((_,i)=>keep[i]).map(t=>t>=b?t-cut:t);track.tapAccents=(track.tapAccents||[]).filter((_,i)=>keep[i]);track.durationMs=Math.max(0,track.durationMs-cut);frozenViewMs=track.durationMs;$('cutStart').value='1';$('cutEnd').value=String(Math.min(2,Math.max(1,track.taps.length)));$('status').textContent=`Removed beat${startBeat===endBeat?'':'s'} ${startBeat}${startBeat===endBeat?'':`–${endBeat}`}.`;renderDetails()}
-  function undoEdit(){const p=editHistory.pop();if(!p)return;track.taps=[...p.taps];track.tapAccents=Array.isArray(p.tapAccents)?[...p.tapAccents]:track.taps.map(()=>null);track.durationMs=p.durationMs;frozenViewMs=track.durationMs;if(p.meters){track.scoreMap=normalizeTrackScoreMap(p.meters.map);if(p.meters.boxes.length===scoreDetectedRawBoxes.length)scoreDetectedRawBoxes.forEach((b,i)=>{b.meter=p.meters.boxes[i]});scoreDetectedMeters=p.meters.detected;$('scoreClickMeter').value=p.meters.start}if(p.tempoEdits){track.scoreTaps=p.scoreTaps;track.scoreTempoEdits=p.tempoEdits;renderScoreTempoEdits()}if(p.meters)afterMeterChange();$('status').textContent='Last edit undone.';renderDetails();renderScoreOverlay()}
+  function undoEdit(){const p=editHistory.pop();if(!p)return;track.taps=[...p.taps];track.tapAccents=Array.isArray(p.tapAccents)?[...p.tapAccents]:track.taps.map(()=>null);track.durationMs=p.durationMs;frozenViewMs=track.durationMs;if(p.meters){track.scoreMap=normalizeTrackScoreMap(p.meters.map);if(p.meters.boxes.length===scoreDetectedRawBoxes.length)scoreDetectedRawBoxes.forEach((b,i)=>{b.meter=p.meters.boxes[i]});scoreDetectedMeters=p.meters.detected;$('scoreClickMeter').value=p.meters.start}if(p.fromScore!==undefined)track.fromScore=p.fromScore;if(p.tempoEdits){track.scoreTaps=p.scoreTaps;track.scoreTempoEdits=p.tempoEdits;renderScoreTempoEdits()}if(p.meters)afterMeterChange();$('status').textContent='Last edit undone.';renderDetails();renderScoreOverlay()}
 
   let dragClickState=null;
   function dragEditorScale(){
@@ -6627,7 +6649,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
   function openMaps(on){document.body.classList.toggle('maps-open',on);if(on){$('mapsStatus').textContent='';$('mapsUndoButton').disabled=!editHistory.length;renderTrackMusicalMap();$('mapsPanel').scrollTop=0;$('mapsPanel').focus({preventScroll:true})}else $('openMapsButton').focus({preventScroll:true})}
   $('openMapsButton').addEventListener('click',()=>openMaps(true));$('closeMapsButton').addEventListener('click',()=>openMaps(false));$('mapsBackdrop').addEventListener('click',()=>openMaps(false));
   document.addEventListener('keydown',e=>{if(!document.body.classList.contains('maps-open'))return;if(e.key==='Escape'){e.stopPropagation();openMaps(false)}else if((e.code==='Space'||e.key===' ')&&!e.target.closest?.('button,input,select')){e.preventDefault();e.stopPropagation()}},true);
-  $('mapsUndoButton').addEventListener('click',()=>undoEdit());
+  $('mapsUndoButton').addEventListener('click',()=>undoEdit());$('scoreTimingUndo').addEventListener('click',()=>{if(scorePracticeActive)stopScorePractice(true);undoEdit()});
   new MutationObserver(()=>{if(!document.body.classList.contains('maps-open'))return;$('mapsStatus').textContent=$('status').textContent;$('mapsUndoButton').disabled=!editHistory.length}).observe($('status'),{childList:true,characterData:true,subtree:true});
   $('addTrackMeterButton').addEventListener('click',addTrackMeterChange);
   $('addTrackSubdivisionButton').addEventListener('click',addTrackSubdivision);
