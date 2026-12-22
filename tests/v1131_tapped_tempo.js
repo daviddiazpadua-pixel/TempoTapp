@@ -8,7 +8,7 @@ const near=(a,b)=>Math.abs(a-b)<=2;
 
 const t0=await taps();const from=3; // M2, 4/4
 await T(()=>{document.getElementById('scoreRetimeMeasure').value=2;document.getElementById('scoreRetimeButton').click()});await pg.waitForFunction(()=>!document.getElementById('guidedPadEnd').closest('.hidden')&&/tap each beat/i.test(document.getElementById('timingFeedback').textContent),null,{timeout:15000});
-const want=[900,750,600];// ms between taps: 66.7, 80, 100 BPM
+const want=process.env.SWING?[800,600,900]:[900,750,600];// ms between taps; SWING=1 speeds up, then slows down
 const real=await T(async w=>{const p=document.getElementById('guidedPadButton'),ts=[];const go=()=>{const e=new PointerEvent('pointerdown',{bubbles:true,button:0});ts.push(e.timeStamp);p.dispatchEvent(e)};await new Promise(r=>setTimeout(r,300));go();for(const g of w){const end=ts.at(-1)+g;await new Promise(r=>setTimeout(r,g-30));while(performance.now()<end);go()}document.getElementById('guidedPadEnd').click();return ts},want);
 await pg.waitForTimeout(700);const t1=await taps(),G=gaps(t1).slice(from,from+5),R=real.slice(1).map((x,i)=>x-real[i]);console.log('tapped',R.map(x=>x.toFixed(1)).join(' '),'| saved',G.join(' '));
 ok(R.every((x,i)=>Math.abs(x-G[i])<=1.5),'the click track has your exact taps');ok(Math.abs(G[3]-R[2])<=1.5,'beat 4 carries on at the speed you were tapping');ok(Math.abs(G[4]-gaps(t0)[from+4])<=1,'the next measure keeps the score tempo');ok(t1.length===t0.length,'same number of beats');
@@ -16,8 +16,8 @@ const seen=[];for(let k=0;k<4;k++){await pg.locator(`.score-beat-mark.tappable[d
 console.log('tags',seen.join(' '));ok(seen.every((x,k)=>Math.abs(x-60000/G[k])<.6),'each note shows its own tapped tempo');
 if(process.argv[3])await (await pg.$('#scoreStage')).screenshot({path:process.argv[3]+'1.png'});
 await T(()=>{const o=document.getElementById('scoreOverlay');o.scrollIntoView({block:'start'})});const box=await T(()=>{const b=window.__TT_TEST__.scoreBoxes().find(b=>b.measure===2),r=document.getElementById('scoreOverlay').getBoundingClientRect();return[r.left+(b.x0*.35+b.x1*.65)*r.width,r.top+(b.y0*.25+b.y1*.75)*r.height]});await pg.mouse.click(...box);await pg.waitForTimeout(400);
-const tag=await pg.locator('.score-tempo-tag').innerText();ok(/66\.\d|67/.test(tag)&&/→\s*(100|99\.\d|100\.\d)/.test(tag),'the measure shows the accelerando, not an average: '+tag.split('\n')[0]);if(process.argv[3])await (await pg.$('#scoreStage')).screenshot({path:process.argv[3]+'2.png'});
-await T(()=>document.getElementById('openMapsButton').click());const chips=await T(()=>[...document.querySelectorAll('#trackTempoMapList .music-map-chip')].slice(0,4).map(x=>x.textContent.trim()));ok(/^M2 .*→.*speeding up/.test(chips[1]),'tempo map: '+chips.join(' | '));await T(()=>document.getElementById('closeMapsButton').click());
+const tag=await pg.locator('.score-tempo-tag').innerText();ok(/multiple tempos/.test(tag)&&!/=/.test(tag),'the measure says: '+tag.replace(/\s+/g,' '));if(process.argv[3])await (await pg.$('#scoreStage')).screenshot({path:process.argv[3]+'2.png'});
+await T(()=>document.getElementById('openMapsButton').click());const chips=await T(()=>[...document.querySelectorAll('#trackTempoMapList .music-map-chip')].slice(0,4).map(x=>x.textContent.trim()));ok(/^M2 multiple tempos$/.test(chips[1]),'tempo map: '+chips.join(' | '));await T(()=>document.getElementById('closeMapsButton').click());
 const fb=await T(()=>document.getElementById('timingFeedback').textContent);ok(/^[1-4] beats? moved/.test(fb),'Beat Guide marks only the tapped beats: '+fb);
 // change one tapped beat, then all of them
 await pg.locator('.score-dot-flag .tempo-edit').fill('120');await pg.keyboard.press('Enter');await pg.waitForTimeout(400);let t2=await taps();ok(Math.abs(t2[7]-t2[6]-500)<=1&&JSON.stringify(gaps(t2).slice(3,6))===JSON.stringify(G.slice(0,3)),'typing a tempo for one beat leaves the other taps alone');
