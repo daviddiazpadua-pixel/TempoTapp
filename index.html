@@ -2,7 +2,7 @@
 <!--
   TempoTapp — Click Track Creator, Beat Analyzer, and Audio Warp
   Version 1.7.0 (2026-10-25) — timing engine, tap training that steers the whole piece, exports, on-PDF fixes
-  Version 1.17.2 (2026-12-22) — "+ Speed up / slow down" at the top: click the first and last measure, then type the tempos;
+  Version 1.17.3 (2026-12-22) — "+ Speed up / slow down" at the top: click the first and last measure, then type the tempos;
     step 1 is only boxes and dots, with no tempo pop-ups.
   Version 1.16.0 (2026-12-22) — speeding up / slowing down: set the first and last tempo of a stretch, over any number of measures;
     every tempo in the tempo map can be typed over; in Practice, click a measure or beat to start there.
@@ -2078,7 +2078,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
 <script>
 (() => {
   'use strict';
-  const APP_VERSION='1.17.2';
+  const APP_VERSION='1.17.3';
   // ===== OPTIONAL FEATURE: ANALYZE A RECORDING (hidden in v1.9.1 after the advisor review) =====
   // Automatic beat detection from audio is not reliable enough for rubato classical playing, so its entry
   // points are hidden and the score is the source of timing. The Analyze page and its code are intact:
@@ -3787,7 +3787,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
   // "+ Speed up / slow down" at the top: click the first measure (or beat), then the last one, and the pop-up opens on that stretch
   var rampPick=null;
   function setRampPick(p){rampPick=p;const b=$('rampAddButton'),h=$('rampPickHint');document.body.classList.toggle('ramp-picking',!!p);b.textContent=p?'Cancel':'+ Speed up / slow down';b.setAttribute('aria-pressed',String(!!p));h.classList.toggle('hidden',!p);h.textContent=p?(p.first?'Now click the last measure':'Click the first measure'):''}
-  function startRampPick(){if(rampPick){setRampPick(null);renderScoreOverlay();return}if(!tempoTagEditable())return;finishTapping();if(scorePracticeActive)stopScorePractice(true);if(playing)stopReplay(true);
+  function startRampPick(){if(rampPick){setRampPick(null);renderScoreOverlay();return}/* never greyed out: if there is nothing to change yet, say what is missing */if(!tempoTagEditable()||!(track.scoreMeasureBoxes||[]).length){setScoreAnalysisStatus(track.taps.length&&(track.scoreMeasureBoxes||[]).length?'This click track follows a recording, so its tempo comes from the recording.':'Make the click track from the score first.','warn',100);return}finishTapping();if(scorePracticeActive)stopScorePractice(true);if(playing)stopReplay(true);
     if(scoreEditMode!=='off')setScoreEditMode(scoreEditMode);scoreRamp=null;scoreInfoBoxId=null;scoreBeatTagOn=false;setRampPick({first:null});renderScoreOverlay()}
   function rampPickClick(e){const mk=e.target.closest?.('.score-beat-mark[data-beat-index]');let lo=-1,hi=-1;
     if(mk)lo=hi=Number(mk.dataset.beatIndex);else{const f=scoreStageFrac(e),b=(track.scoreMeasureBoxes||[]).find(b=>Number(b.page)===scorePdfPage&&f.x>=b.x0&&f.x<=b.x1&&f.y>=b.y0&&f.y<=b.y1);if(b){const m=Number(b.measure);lo=trackIndexForMeasureBeat(m,1);hi=Math.min(track.taps.length,lo+scoreBeatsPerMeasure(trackMeterAtMeasure(m)))-1}}
@@ -4078,7 +4078,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
     if(r.top<70||r.bottom>vh-140)window.scrollTo({top:window.scrollY+r.top-vh*.4,behavior:'smooth'})}
   for(const ev of ['wheel','touchmove'])window.addEventListener(ev,()=>{if(scorePracticeActive||playing)scoreUserScrollAt=Date.now()},{passive:true});
   window.addEventListener('keydown',e=>{if((scorePracticeActive||playing)&&['PageUp','PageDown','ArrowUp','ArrowDown','Home','End'].includes(e.key))scoreUserScrollAt=Date.now()});
-  function syncScoreClickPlayUi(){if($('rampAddButton'))$('rampAddButton').disabled=!track.taps.length||!(track.scoreMeasureBoxes||[]).length;if(rampPick&&(scorePracticeActive||playing||recording))setRampPick(null);const pp=$('scorePracticePlay');if(pp){const busy=playing||scorePracticeActive;pp.textContent=busy?'■ Stop':'▶ Play';pp.disabled=!track.taps.length||recording}const fsb=$('scoreFsPlayButton');if(fsb){const busy=playing||scorePracticeActive;fsb.textContent=busy?'■ Stop':'▶ Play';fsb.disabled=!track.taps.length||(recording&&!(guided&&guided.mode==='score'));fsb.classList.toggle('secondary',busy);fsb.classList.toggle('hero-primary',!busy)}const fb=$('scoreFloatBar');if(fb){const on=(scorePracticeActive||(playing&&!!scorePdfDoc&&!listenActive))&&currentScreen==='recorder';fb.classList.toggle('hidden',!on);if(on&&$('scoreFloatInfo'))$('scoreFloatInfo').textContent=scorePracticeActive?($('scorePracticeStatus')?.textContent||'Practicing').replace(/^Following /,''):'Playing the click track'}const pb=$('scoreClickPlayButton'),sb=$('scoreClickStopButton');if(!pb||!sb)return;const busy=playing||scorePracticeActive;pb.disabled=!track.taps.length||recording||busy;sb.disabled=!busy;const st=$('scoreClickPlayStatus');if(st)st.textContent=playing?'Playing…':scorePracticeActive?'Practicing with the score…':''}
+  function syncScoreClickPlayUi(){if(rampPick&&(scorePracticeActive||playing||recording))setRampPick(null);const pp=$('scorePracticePlay');if(pp){const busy=playing||scorePracticeActive;pp.textContent=busy?'■ Stop':'▶ Play';pp.disabled=!track.taps.length||recording}const fsb=$('scoreFsPlayButton');if(fsb){const busy=playing||scorePracticeActive;fsb.textContent=busy?'■ Stop':'▶ Play';fsb.disabled=!track.taps.length||(recording&&!(guided&&guided.mode==='score'));fsb.classList.toggle('secondary',busy);fsb.classList.toggle('hero-primary',!busy)}const fb=$('scoreFloatBar');if(fb){const on=(scorePracticeActive||(playing&&!!scorePdfDoc&&!listenActive))&&currentScreen==='recorder';fb.classList.toggle('hidden',!on);if(on&&$('scoreFloatInfo'))$('scoreFloatInfo').textContent=scorePracticeActive?($('scorePracticeStatus')?.textContent||'Practicing').replace(/^Following /,''):'Playing the click track'}const pb=$('scoreClickPlayButton'),sb=$('scoreClickStopButton');if(!pb||!sb)return;const busy=playing||scorePracticeActive;pb.disabled=!track.taps.length||recording||busy;sb.disabled=!busy;const st=$('scoreClickPlayStatus');if(st)st.textContent=playing?'Playing…':scorePracticeActive?'Practicing with the score…':''}
   function scoreMeterOption(meter){const sel=$('scoreClickMeter');if(sel&&![...sel.options].some(o=>o.value===meter)){const o=document.createElement('option');o.value=o.textContent=meter;sel.appendChild(o)}}
   let scoreTempoBase=null,scoreLastBuildMsg=''; // printed tempo at the start of the chosen section ({bpm,unit,qpm}); the BPM field scales the whole map
   function scoreUnitGlyph(u){return u===1?'♩':u===1.5?'♩.':u===.5?'♪':u===.75?'♪.':u===2?'𝅗𝅥':u===3?'𝅗𝅥.':u===4?'𝅝':'♩'}
