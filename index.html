@@ -2,6 +2,7 @@
 <!--
   TempoTapp — Click Track Creator, Beat Analyzer, and Audio Warp
   Version 1.7.0 (2026-10-25) — timing engine, tap training that steers the whole piece, exports, on-PDF fixes
+  Version 1.14.0 (2026-12-22) — sheet music: the separate tap pad and Beat Guide are gone; tap from a chosen measure instead.
   Version 1.13.1 (2026-12-22) — tapped passages: every beat's tag shows the tempo you really tapped, not the measure's average.
   Version 1.13.0 (2026-12-22) — type a new tempo right in the tags on the score: one beat (green tag) or one whole measure;
     fix a wrong time signature by picking another in the time-signature map or in a measure's tag.
@@ -245,6 +246,11 @@ main{padding-top:34px}.recorder-header,.library-header,.warp-header,.help-header
 
   /* Musical map: measures, meter changes, and local subdivisions */
   .music-map-panel{margin-top:18px}
+/* v1.14 with sheet music there is one way to tap ("Tap your own timing from measure"), so the big tap pad, its buttons, the conductor and the
+   Beat Guide are put away. They stay for From Scratch and whenever a recording is loaded to tap along with. */
+.no-tap-only{display:none}body.score-steps.score-no-tap .no-tap-only{display:block;margin:0 0 14px}
+body.score-steps.score-no-tap #tapButton,body.score-steps.score-no-tap #beatGuideCard,body.score-steps.score-no-tap .beat-visual,body.score-steps.score-no-tap .tempo-row>div:first-child,body.score-steps.score-no-tap .settings>div:first-child,body.score-steps.score-no-tap #startButton,body.score-steps.score-no-tap #endButton,body.score-steps.score-no-tap #metronomeGuideWrap,body.score-steps.score-no-tap #undoTapButton,body.score-steps.score-no-tap #playButton,body.score-steps.score-no-tap #stopButton{display:none!important}
+body.score-steps.score-no-tap .top-grid,body.score-steps.score-no-tap .tempo-row{grid-template-columns:1fr!important}
 /* v1.13 with sheet music the maps open as a pop-up from the button at the top of step 2 */
 .maps-only{display:none}body.score-steps .maps-only{display:flex}
 .maps-open-row{margin:0 0 14px}.maps-backdrop{display:none;position:fixed;inset:0;background:rgba(20,20,20,.45);z-index:9000}
@@ -1451,6 +1457,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
 
   <div class="st-click top-grid">
     <section class="panel main-controls">
+      <h2 class="no-tap-only">Sound, save &amp; download</h2>
       <div class="tempo-row">
         <div><div class="label">Your tempo</div><div class="bpm" id="bpm">—</div><div class="label">BPM</div></div>
         <div class="settings">
@@ -2036,7 +2043,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
 <script>
 (() => {
   'use strict';
-  const APP_VERSION='1.13.1';
+  const APP_VERSION='1.14.0';
   // ===== OPTIONAL FEATURE: ANALYZE A RECORDING (hidden in v1.9.1 after the advisor review) =====
   // Automatic beat detection from audio is not reliable enough for rubato classical playing, so its entry
   // points are hidden and the score is the source of timing. The Analyze page and its code are intact:
@@ -3253,7 +3260,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
   // v1.5.2: a sheet-music PDF dropped or chosen anywhere goes to the score workflow, which builds the click track.
   function isPdfFile(f){return !!f&&(f.type==='application/pdf'||/\.pdf$/i.test(String(f.name||'')))}
   // which workflow sections show in Review: the score only for a track that has one, the recording panel unless the track came from the score
-  function syncCreateScoreVisibility(){const hasScore=!!scorePdfDoc||!!track.fromScore||!!(track.scoreMeasureBoxes||[]).length;document.body.classList.toggle('create-has-score',hasScore);document.body.classList.toggle('create-score-only',!!track.fromScore&&!tapAlongUrl)}
+  function syncCreateScoreVisibility(){const hasScore=!!scorePdfDoc||!!track.fromScore||!!(track.scoreMeasureBoxes||[]).length;document.body.classList.toggle('create-has-score',hasScore);document.body.classList.toggle('create-score-only',!!track.fromScore&&!tapAlongUrl);document.body.classList.toggle('score-no-tap',hasScore&&!tapAlongUrl)}
   async function openSheetMusicPdf(file){
     if(!file)return;
     const inCreate=currentScreen==='recorder'&&(createMode==='sheet'||(createMode==='review'&&(track.fromScore||!!scorePdfDoc)));
@@ -4606,7 +4613,7 @@ body>main,body>.hero{background:var(--ground,#f1f0eb)}
     guided.timer=setInterval(guidedPump,50);$('timingFeedback').textContent=`Tap each beat (${bpb} per measure) at the speed you want — the score moves one beat per tap. Press End when the passage is done; the rest of the piece follows your last beat.`;
   }
   function recordTap(style='auto',ts){if(guidedActive()&&!playing){const now=currentRecordTime(ts),prev=track.taps.length?Math.max(...track.taps.filter(t=>t<=now)):null;if(prev!==null&&now<=prev+12)return;guidedTap(now,style);return}
-    if(recording&&!playing)track.fromScore=false;/* v1.5.1: hand-tapped edits make this the user's own track */ if(!recording||playing){if(!recording)$('status').textContent=tapAlongUrl?'Press Play & Tap or Start Clicks first.':'Press Start Clicks first.';return}if(tapAlongActive&&tapAlongAudio()?.paused){setTapAlongStatus('The recording is paused. Press Play & Tap to continue.','error');return}const now=currentRecordTime(ts),prev=track.taps.length?track.taps.at(-1):null;if(prev!==null&&now<=prev+12){$('status').textContent='That tap was too close to the previous beat.';return}const i=track.taps.length;track.taps.push(now);track.tapAccents=track.tapAccents||[];track.tapAccents.push(style==='accent'?1:style==='plain'?0:null);const auto=trackBeatMeta(i).downbeat||isAccent(i),accent=explicitTapAccent(i,auto);clickSound(accent);animateConductor(prev===null?520:now-prev);timingFeedback(nearestGuideDelta(now));$('status').textContent=style==='accent'?'Accented beat recorded.':(track.taps.length===1?'First tap recorded.':(tapAlongActive?'Beat locked to the recording.':'Beat recorded.'));renderDetails(); }
+    if(recording&&!playing)track.fromScore=false;/* v1.5.1: hand-tapped edits make this the user's own track */ if(!recording||playing){if(document.body.classList.contains('score-steps')&&document.body.classList.contains('score-no-tap'))return;if(!recording)$('status').textContent=tapAlongUrl?'Press Play & Tap or Start Clicks first.':'Press Start Clicks first.';return}if(tapAlongActive&&tapAlongAudio()?.paused){setTapAlongStatus('The recording is paused. Press Play & Tap to continue.','error');return}const now=currentRecordTime(ts),prev=track.taps.length?track.taps.at(-1):null;if(prev!==null&&now<=prev+12){$('status').textContent='That tap was too close to the previous beat.';return}const i=track.taps.length;track.taps.push(now);track.tapAccents=track.tapAccents||[];track.tapAccents.push(style==='accent'?1:style==='plain'?0:null);const auto=trackBeatMeta(i).downbeat||isAccent(i),accent=explicitTapAccent(i,auto);clickSound(accent);animateConductor(prev===null?520:now-prev);timingFeedback(nearestGuideDelta(now));$('status').textContent=style==='accent'?'Accented beat recorded.':(track.taps.length===1?'First tap recorded.':(tapAlongActive?'Beat locked to the recording.':'Beat recorded.'));renderDetails(); }
   let replaySched=null;
   function replay(){ if(recording||playing||track.durationMs<=0)return;if(listenActive)stopListenWithAudio(false);if(scorePracticeActive)stopScorePractice(false);playing=true;audio();const lead=140;replayStartReal=performance.now()+lead;replayViewMs=0;frozenViewMs=0;guideViewMs=null;$('status').textContent='Replaying measures + subdivisions…';renderDetails();
     const evs=expandedTrackClickEvents().map(ev=>({...ev,t:ev.ms/1000,kind:ev.primary?'primary':'subdivision'}));
